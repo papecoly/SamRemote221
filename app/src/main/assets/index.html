@@ -61,6 +61,15 @@
   .note b{color:var(--txt)}
   footer{text-align:center;font-size:11px;color:var(--dim);letter-spacing:.4px;padding-top:4px}
   footer b{color:var(--txt);font-weight:700}
+  .duo{display:grid;grid-template-columns:1.4fr 1fr;gap:16px;margin-bottom:24px}
+  .duo .voice{margin-bottom:0}
+  #kbd{margin-bottom:24px}
+  #kbd textarea{width:100%;min-height:70px;border:0;border-radius:16px;padding:12px;background:var(--bg);color:var(--txt);
+      font:inherit;font-size:17px;resize:none;box-shadow:inset 3px 3px 7px var(--dk),inset -3px -3px 7px var(--lt);outline:none;user-select:text}
+  .three{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin-top:12px}
+  .three .nk{height:46px;border-radius:15px;font-size:13px;font-weight:600}
+  #log{font-family:monospace;font-size:10.5px;line-height:1.45;max-height:180px;overflow:auto;white-space:pre-wrap;word-break:break-all;
+       color:var(--dim);margin-top:8px;user-select:text}
   .hide{display:none!important}
 </style>
 </head>
@@ -95,6 +104,9 @@
     <input id="pin" inputmode="numeric" maxlength="4" placeholder="4 chiffres">
     <div class="two"><button class="nk" id="btnPin">Valider</button><button class="nk" id="btnPinAgain">Nouveau PIN</button></div>
   </div>
+  <div class="lbl">Journal TV</div>
+  <div class="two"><button class="nk" id="btnLogCopy">Copier le journal</button><button class="nk" id="btnLogClear">Effacer</button></div>
+  <div id="log"></div>
   <label class="chk"><input type="checkbox" id="volKeys"> Boutons volume du téléphone = volume TV</label>
   <label class="chk"><input type="checkbox" id="autoCon" checked> Connexion automatique au démarrage</label>
 </section>
@@ -110,10 +122,33 @@
     <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9h4l5-4v14l-5-4H4z"/><path d="M17 9l4 6M21 9l-4 6"/></svg></button>
 </div>
 
+<div class="duo">
 <button class="nk voice" id="btnVoice" aria-label="Commande vocale">
   <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0"/><path d="M12 18v3"/></svg>
-  Commande vocale
+  Vocal
 </button>
+<button class="nk voice" id="btnKbd" aria-label="Clavier">
+  <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2.5" y="6" width="19" height="12" rx="2"/><path d="M6 10h.01M10 10h.01M14 10h.01M18 10h.01M7 14h10"/></svg>
+  Clavier
+</button>
+</div>
+
+<section id="kbd" class="panel inset hide">
+  <div class="lbl">Texte à envoyer à la TV</div>
+  <textarea id="kbdText" placeholder="Placez d’abord le curseur dans un champ de recherche sur la TV (YouTube, Internet…), puis écrivez ici"></textarea>
+  <div class="three">
+    <button class="nk" id="kbdSend">Envoyer</button>
+    <button class="nk" id="kbdEnter">Entrée</button>
+    <button class="nk" id="kbdClose">Fermer</button>
+  </div>
+  <div class="lbl">Méthode d’envoi (expérimental)</div>
+  <select id="kbdMethod">
+    <option value="raw">1 · Texte brut</option>
+    <option value="b64">2 · Texte encodé (Base64)</option>
+    <option value="b64end">3 · Base64 + fin de saisie</option>
+  </select>
+  <div class="note">Si le texte n’apparaît pas, essayez la méthode suivante. Le journal dans Réglages montre la réponse de la TV.</div>
+</section>
 
 <div class="pad">
   <button class="nk" data-k="KEY_UP" data-rep aria-label="Haut" style="left:96px;top:14px;width:70px;height:58px">
@@ -184,7 +219,7 @@
   <button class="nk" data-k="KEY_FF" aria-label="Avance rapide"><svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor"><path d="M4 7v10l7-5zM13 7v10l7-5z"/></svg></button>
 </div>
 
-<footer>Conçu par <b>Pape COLY</b> · SamRemote 221 v1.2</footer>
+<footer>Conçu par <b>Pape COLY</b> · SamRemote 221 v1.3</footer>
 
 <script>
 const A = window.Android || null;          // pont natif
@@ -216,6 +251,12 @@ window.onAppResume = () => {
   if(long || !(A && A.isOpen()) || !isReady()){ retry = 0; connect(ip); }
 };
 
+const LOG = [];
+function log(s){
+  const t = new Date().toTimeString().slice(0, 8);
+  LOG.push(t + ' ' + s); if(LOG.length > 80) LOG.shift();
+  const el = document.getElementById('log'); if(el){ el.textContent = LOG.join('\n'); el.scrollTop = el.scrollHeight; }
+}
 function setStatus(t, state){
   $('status').textContent = t;
   $('dot').className = state || '';
@@ -348,10 +389,13 @@ function encMessage(d){
   const pre = '5::/com.samsung.companion:';
   if(!d.startsWith(pre)) return;
   let ev; try{ ev = JSON.parse(d.slice(pre.length)); }catch(e){ return; }
-  if(ev.name !== 'receiveCommon') return;
   let a = ev.args; if(Array.isArray(a)) a = a[0]; if(typeof a !== 'string') a = JSON.stringify(a);
+  let plain = null;
+  try{ plain = window.SmartCrypto.decryptData(ident.aesKey, a); }catch(e){}
+  log('← ' + ev.name + ' ' + String(plain !== null ? plain : a).slice(0, 400));
+  if(ev.name !== 'receiveCommon') return;
   try{
-    const dec = JSON.parse(window.SmartCrypto.decryptData(ident.aesKey, a));
+    const dec = JSON.parse(plain);
     if(dec.api === 'GetDUID'){
       duid = dec.result; connected = true; authorised = true;
       setStatus('Connecté à ' + ident.ip, 'on');
@@ -375,6 +419,7 @@ window.onWsOpen = () => {
 };
 window.onWsMessage = (txt) => {
   if(active === 'enc'){ encMessage(txt); return; }
+  log('← ' + String(txt).slice(0, 300));
   let m; try{ m = JSON.parse(txt) }catch(e){ return }
   if(m.event === 'ms.channel.connect'){
     authorised = true;
@@ -507,6 +552,40 @@ window.onVoice = (text) => {
 };
 window.onVoiceError = (m) => setStatus(m);
 $('btnVoice').onclick = () => { haptic(); A ? A.voice() : setStatus('Disponible dans l’appli Android'); };
+
+/* ---------- Clavier ---------- */
+function b64utf8(s){ return btoa(unescape(encodeURIComponent(s))); }
+function encCall(body){
+  if(!duid){ setStatus('Pas connecté'); return false; }
+  log('→ ' + JSON.stringify(body).slice(0, 300));
+  A.send(emit('callCommon', enc({method:'POST', body})));
+  return true;
+}
+function sendText(text){
+  if(!text) return;
+  const m = $('kbdMethod').value;
+  if(active === 'enc'){
+    const base = {plugin:'RemoteControl', version:'1.000', param1:duid};
+    if(m === 'raw') encCall(Object.assign({api:'SendInputString', param2:text}, base));
+    else encCall(Object.assign({api:'SendInputString', param2:b64utf8(text)}, base));
+    if(m === 'b64end') setTimeout(() => encCall(Object.assign({api:'SendInputEnd'}, base)), 300);
+  } else {
+    if(!isReady()){ setStatus('Pas connecté'); return; }
+    const p = {Cmd: m === 'raw' ? text : b64utf8(text), DataOfCmd:'base64', TypeOfRemote:'SendInputString'};
+    log('→ SendInputString');
+    A.send(JSON.stringify({method:'ms.remote.control', params:p}));
+    if(m === 'b64end') setTimeout(() => A.send(JSON.stringify({method:'ms.remote.control', params:{TypeOfRemote:'SendInputEnd'}})), 300);
+  }
+  setStatus('Texte envoyé : « ' + text.slice(0, 40) + ' »', isReady() ? 'on' : '');
+}
+$('btnKbd').onclick = () => { haptic(); $('kbd').classList.toggle('hide'); if(!$('kbd').classList.contains('hide')) $('kbdText').focus(); };
+$('kbdSend').onclick = () => { haptic(); sendText($('kbdText').value); };
+$('kbdEnter').onclick = () => { haptic(); sendKey('KEY_ENTER'); };
+$('kbdClose').onclick = () => { $('kbd').classList.add('hide'); };
+$('kbdMethod').value = store.get('kmethod') || 'raw';
+$('kbdMethod').onchange = e => store.set('kmethod', e.target.value);
+$('btnLogCopy').onclick = () => { if(A && A.copy){ A.copy(LOG.join('\n')); setStatus('Journal copié — collez-le dans le chat'); } };
+$('btnLogClear').onclick = () => { LOG.length = 0; $('log').textContent = ''; };
 
 $('btnNum').onclick = () => { $('numpad').classList.toggle('hide'); };
 

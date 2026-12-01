@@ -218,6 +218,14 @@ public class MainActivity extends Activity implements TvSocket.Listener {
         }
 
         @JavascriptInterface
+        public void copy(final String text) {
+            runOnUiThread(() -> {
+                android.content.ClipboardManager cm = (android.content.ClipboardManager) getSystemService(CLIPBOARD_SERVICE);
+                if (cm != null) cm.setPrimaryClip(android.content.ClipData.newPlainText("SamRemote 221", text));
+            });
+        }
+
+        @JavascriptInterface
         public boolean isOpen() { return socket != null && socket.isOpen(); }
 
         @JavascriptInterface
