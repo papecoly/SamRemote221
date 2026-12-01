@@ -1,6 +1,10 @@
 package sn.mediaexpert.tvremote;
 
 import android.app.Activity;
+import android.content.ActivityNotFoundException;
+import android.content.Intent;
+import android.speech.RecognizerIntent;
+import java.util.ArrayList;
 import android.content.SharedPreferences;
 import android.graphics.Color;
 import android.os.Bundle;
@@ -75,6 +79,34 @@ public class MainActivity extends Activity implements TvSocket.Listener {
             return true;
         }
         return super.dispatchKeyEvent(e);
+    }
+
+    /* ---------- Retour au premier plan (après verrouillage) : reconnexion ---------- */
+    @Override
+    protected void onResume() {
+        super.onResume();
+        if (web != null) js("window.onAppResume && onAppResume()");
+    }
+
+    @Override
+    protected void onPause() {
+        super.onPause();
+        if (web != null) js("window.onAppPause && onAppPause()");
+    }
+
+    /* ---------- Commande vocale ---------- */
+    private static final int REQ_VOICE = 42;
+
+    @Override
+    protected void onActivityResult(int requestCode, int resultCode, Intent data) {
+        super.onActivityResult(requestCode, resultCode, data);
+        if (requestCode != REQ_VOICE) return;
+        String text = "";
+        if (resultCode == RESULT_OK && data != null) {
+            ArrayList<String> r = data.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS);
+            if (r != null && !r.isEmpty()) text = r.get(0);
+        }
+        js("window.onVoice && onVoice(" + JSONObject.quote(text) + ")");
     }
 
     @Override
@@ -169,6 +201,24 @@ public class MainActivity extends Activity implements TvSocket.Listener {
         public void send(String json) {
             if (socket != null) socket.sendText(json);
         }
+
+        @JavascriptInterface
+        public void voice() {
+            runOnUiThread(() -> {
+                Intent i = new Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH);
+                i.putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM);
+                i.putExtra(RecognizerIntent.EXTRA_LANGUAGE, "fr-FR");
+                i.putExtra(RecognizerIntent.EXTRA_PROMPT, "Commande TV : « monte le son », « Netflix », « chaîne 5 »…");
+                try {
+                    startActivityForResult(i, REQ_VOICE);
+                } catch (ActivityNotFoundException e) {
+                    js("window.onVoiceError && onVoiceError('Reconnaissance vocale indisponible sur ce téléphone')");
+                }
+            });
+        }
+
+        @JavascriptInterface
+        public boolean isOpen() { return socket != null && socket.isOpen(); }
 
         @JavascriptInterface
         public void haptic() {

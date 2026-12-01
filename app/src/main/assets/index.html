@@ -5,73 +5,82 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
 <title>SamRemote 221</title>
 <style>
-  :root{
-    --bg:#0b0b0c; --panel:#151517; --key:#1f1f22; --key2:#2a2a2e; --line:#2f2f34;
-    --txt:#e9e9ec; --dim:#8a8a92; --gold:#c9a24a; --red:#d63b32; --ok:#3fae5a;
-  }
+  :root{ --bg:#e4e8ef; --dk:#c3c8d2; --lt:#ffffff; --txt:#3d4452; --dim:#6b7280; --red:#d33b2f; --ok:#22a35a; --acc:#3355cc; }
   *{box-sizing:border-box;-webkit-tap-highlight-color:transparent;user-select:none}
-  html,body{margin:0;background:var(--bg);color:var(--txt);font-family:Calibri,"Segoe UI",Roboto,sans-serif}
-  body{padding:10px 14px 24px;max-width:460px;margin:0 auto}
-  header{display:flex;align-items:center;gap:10px;padding:4px 0 10px;border-bottom:1px solid var(--line)}
-  header h1{font-size:17px;font-weight:600;margin:0;flex:1;letter-spacing:.3px}
-  header h1 span{color:var(--gold)}
-  #dot{width:10px;height:10px;border-radius:50%;background:#555}
-  #dot.on{background:var(--ok)} #dot.wait{background:var(--gold)}
-  #status{font-size:12px;color:var(--dim);min-height:16px;padding:6px 0 8px}
-  button{font:inherit;color:var(--txt);background:var(--key);border:1px solid var(--line);border-radius:6px;
-         padding:0;height:52px;font-size:14px;touch-action:manipulation}
-  button:active,button.hit{background:var(--key2);border-color:var(--gold)}
-  .row{display:grid;gap:8px;margin:8px 0}
-  .c3{grid-template-columns:repeat(3,1fr)} .c4{grid-template-columns:repeat(4,1fr)} .c5{grid-template-columns:repeat(5,1fr)}
-  .power{color:var(--red);font-weight:700;font-size:24px}
-  .small{height:40px;font-size:12px}
-  .lbl{font-size:11px;color:var(--dim);text-transform:uppercase;letter-spacing:1px;margin:14px 0 2px}
-  /* Pavé directionnel */
-  .pad{display:grid;grid-template-columns:1fr 1.15fr 1fr;grid-template-rows:62px 74px 62px;gap:6px;margin:10px 0}
-  .pad button{height:auto;font-size:20px}
-  .pad .ok{font-size:15px;font-weight:700;border-color:var(--gold);color:var(--gold)}
-  /* Volume / chaîne */
-  .rock{display:grid;grid-template-columns:1fr 1.15fr 1fr;gap:6px;align-items:stretch}
-  .rock .col{display:grid;grid-template-rows:56px 26px 56px;gap:0;border:1px solid var(--line);border-radius:6px;overflow:hidden}
-  .rock .col button{border:0;border-radius:0;height:auto;font-size:22px}
-  .rock .col div{display:flex;align-items:center;justify-content:center;font-size:11px;color:var(--dim);background:var(--key);letter-spacing:1px}
-  .mid{display:grid;grid-template-rows:1fr 1fr 1fr;gap:6px}
-  .mid button{height:auto}
-  /* Touchpad */
-  #touch{height:190px;border:1px solid var(--line);border-radius:6px;background:var(--panel);display:none;
-         align-items:center;justify-content:center;color:var(--dim);font-size:13px;text-align:center;padding:20px;margin:10px 0}
-  .col-red{color:#e5534b}.col-green{color:#46b35a}.col-yellow{color:#d9b43c}.col-blue{color:#4a8fe0}
-  /* Réglages */
-  #setup{border:1px solid var(--line);border-radius:6px;padding:12px;margin:10px 0;background:var(--panel)}
-  #setup input{width:100%;height:44px;background:var(--bg);color:var(--txt);border:1px solid var(--line);border-radius:6px;
-               padding:0 10px;font:inherit;font-size:16px}
-  #setup input[type=checkbox]{width:20px;height:20px;flex:none;accent-color:var(--gold)}
-  #found button{width:100%;height:auto;padding:10px;text-align:left;margin-top:6px;font-size:13px}
-  #found b{color:var(--gold)}
-  #setup select{width:100%;height:44px;background:var(--bg);color:var(--txt);border:1px solid var(--line);border-radius:6px;padding:0 8px;font:inherit;font-size:14px}
-  .note{font-size:12px;color:var(--dim);margin-top:6px;line-height:1.5}
+  html,body{margin:0;background:var(--bg);color:var(--txt);font-family:Roboto,"Segoe UI",sans-serif}
+  body{padding:20px 22px 18px;max-width:440px;margin:0 auto}
+  .nk{border:0;color:var(--txt);background:var(--bg);font:inherit;cursor:pointer;
+      box-shadow:6px 6px 12px var(--dk),-6px -6px 12px var(--lt);
+      display:flex;align-items:center;justify-content:center;transition:box-shadow .07s,transform .07s;touch-action:manipulation}
+  .nk:active,.nk.hit{box-shadow:inset 4px 4px 9px var(--dk),inset -4px -4px 9px var(--lt);transform:scale(.97)}
+  .nk svg{pointer-events:none}
+  .round{border-radius:50%}
+  .inset{box-shadow:inset 4px 4px 9px var(--dk),inset -4px -4px 9px var(--lt)}
+  header{display:flex;align-items:center;justify-content:space-between;gap:12px}
+  .ttl{display:flex;flex-direction:column;gap:2px}
+  .ttl small{font-size:11px;letter-spacing:1.4px;text-transform:uppercase;color:var(--dim)}
+  .ttl b{font-size:19px}
+  .chip{display:flex;align-items:center;gap:8px;padding:8px 13px;border-radius:20px;font-size:12px;font-weight:600}
+  #dot{width:8px;height:8px;border-radius:50%;background:#9aa1ad}
+  #dot.on{background:var(--ok)} #dot.wait{background:#d9a227}
+  #status{font-size:12px;color:var(--dim);min-height:16px;margin:12px 2px 18px;text-align:center}
+  .row{display:flex;justify-content:space-between;align-items:center;margin-bottom:24px}
+  .b68{width:66px;height:66px} .b56{width:56px;height:56px}
+  .pad{position:relative;width:262px;height:262px;margin:0 auto 24px;border-radius:50%;background:var(--bg);
+       box-shadow:12px 12px 24px var(--dk),-12px -12px 24px var(--lt)}
+  .pad .nk{position:absolute;box-shadow:none;border-radius:18px}
+  .pad .nk:active,.pad .nk.hit{box-shadow:inset 4px 4px 9px var(--dk),inset -4px -4px 9px var(--lt)}
+  .pad .okb{left:81px;top:81px;width:100px;height:100px;border-radius:50%;font-size:18px;font-weight:700;letter-spacing:1px;
+            box-shadow:6px 6px 12px var(--dk),-6px -6px 12px var(--lt)}
+  .pills{display:flex;gap:18px;margin-bottom:24px}
+  .pill{flex:1;display:flex;align-items:center;justify-content:space-between;height:64px;border-radius:32px;padding:0 6px}
+  .pill span{font-size:11px;font-weight:700;letter-spacing:1.5px;color:var(--dim)}
+  .pill .nk{width:52px;height:52px;border-radius:50%;font-size:24px}
+  .voice{width:100%;height:58px;border-radius:29px;gap:10px;font-size:15px;font-weight:600;margin-bottom:24px}
+  .voice svg{color:var(--acc)}
+  .apps{display:grid;grid-template-columns:repeat(4,1fr);gap:14px;margin-bottom:24px}
+  .apps .nk{flex-direction:column;gap:6px;height:74px;border-radius:20px;font-size:11px;font-weight:600}
+  .grid3{display:grid;grid-template-columns:repeat(3,1fr);gap:14px}
+  .grid3 .nk{height:50px;border-radius:16px;font-size:17px;font-weight:600}
+  .grid4{display:grid;grid-template-columns:repeat(4,1fr);gap:14px;margin-top:14px}
+  .grid4 .nk{height:40px;border-radius:14px;font-size:12px;font-weight:700}
+  .grid5{display:grid;grid-template-columns:repeat(5,1fr);gap:12px;margin-bottom:24px}
+  .grid5 .nk{height:46px;border-radius:15px}
+  #numpad{margin-bottom:24px}
+  .panel{border-radius:22px;padding:16px;margin-bottom:22px}
+  .panel .lbl{font-size:11px;color:var(--dim);text-transform:uppercase;letter-spacing:1px;margin:12px 0 6px}
+  .panel .lbl:first-child{margin-top:0}
+  .panel input:not([type=checkbox]),.panel select{width:100%;height:44px;border:0;border-radius:14px;padding:0 12px;
+      background:var(--bg);color:var(--txt);font:inherit;font-size:15px;box-shadow:inset 3px 3px 7px var(--dk),inset -3px -3px 7px var(--lt);outline:none}
+  .two{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:12px}
+  .two .nk{height:44px;border-radius:14px;font-size:13px;font-weight:600}
+  #found .nk{width:100%;height:auto;padding:10px 12px;margin-top:10px;border-radius:14px;text-align:left;display:block;font-size:13px}
+  label.chk{display:flex;align-items:center;gap:10px;font-size:13px;color:var(--dim);margin-top:12px}
+  label.chk input{width:20px;height:20px;accent-color:var(--acc)}
+  .note{font-size:12px;color:var(--dim);margin-top:8px;line-height:1.55}
   .note b{color:var(--txt)}
-  label.chk{display:flex;align-items:center;gap:8px;font-size:13px;color:var(--dim);margin-top:10px}
+  footer{text-align:center;font-size:11px;color:var(--dim);letter-spacing:.4px;padding-top:4px}
+  footer b{color:var(--txt);font-weight:700}
   .hide{display:none!important}
-  #numpad{display:none}
 </style>
 </head>
 <body>
 
 <header>
-  <div id="dot"></div>
-  <h1>SamRemote <span>221</span></h1>
-  <button class="small" style="width:64px" id="btnSetup">Réglages</button>
+  <div class="ttl"><small>SamRemote 221</small><b>UE50JU6870</b></div>
+  <div style="display:flex;align-items:center;gap:12px">
+    <div class="chip inset"><span id="dot"></span><span id="chipTxt">TV</span></div>
+    <button class="nk round" id="btnSetup" aria-label="Réglages" style="width:44px;height:44px">
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>
+    </button>
+  </div>
 </header>
 <div id="status">Non connecté</div>
 
-<section id="setup" class="hide">
-  <div class="lbl" style="margin-top:0">Adresse IP de la TV</div>
-  <input id="ip" inputmode="decimal" placeholder="ex. 192.168.1.25">
-  <div class="row c2" style="grid-template-columns:1fr 1fr">
-    <button id="btnConnect">Connecter</button>
-    <button id="btnScan">Rechercher</button>
-  </div>
+<section id="setup" class="panel inset hide">
+  <div class="lbl">Adresse IP de la TV</div>
+  <input id="ip" inputmode="decimal" placeholder="ex. 192.168.1.13">
+  <div class="two"><button class="nk" id="btnConnect">Connecter</button><button class="nk" id="btnScan">Rechercher</button></div>
   <div id="found"></div>
   <div class="lbl">Protocole</div>
   <select id="proto">
@@ -79,85 +88,103 @@
     <option value="enc">Chiffré avec PIN (TV 2014-2015, séries H / J)</option>
     <option value="ws">Standard (TV 2016 et plus)</option>
   </select>
-  <div class="row c2" style="grid-template-columns:1fr 1fr">
-    <button class="small" id="btnPair">Appairer (PIN)</button>
-    <button class="small" id="btnDiag">Diagnostic ports</button>
-  </div>
+  <div class="two"><button class="nk" id="btnPair">Appairer (PIN)</button><button class="nk" id="btnDiag">Diagnostic ports</button></div>
   <div id="diag" class="note"></div>
   <div id="pair" class="hide">
     <div class="lbl">Code PIN affiché sur la TV</div>
     <input id="pin" inputmode="numeric" maxlength="4" placeholder="4 chiffres">
-    <div class="row c2" style="grid-template-columns:1fr 1fr">
-      <button id="btnPin">Valider</button>
-      <button id="btnPinAgain">Nouveau PIN</button>
-    </div>
+    <div class="two"><button class="nk" id="btnPin">Valider</button><button class="nk" id="btnPinAgain">Nouveau PIN</button></div>
   </div>
   <label class="chk"><input type="checkbox" id="volKeys"> Boutons volume du téléphone = volume TV</label>
   <label class="chk"><input type="checkbox" id="autoCon" checked> Connexion automatique au démarrage</label>
 </section>
 
-<div class="row c4">
-  <button class="power" data-k="KEY_POWER" aria-label="Power"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M12 3v8"/><path d="M6.3 6.8a8 8 0 1 0 11.4 0"/></svg></button>
-  <button data-k="KEY_SOURCE">Source</button>
-  <button data-k="KEY_HDMI">HDMI</button>
-  <button data-k="KEY_MUTE">Muet</button>
+<div class="row">
+  <button class="nk round b68" data-k="KEY_POWER" aria-label="Marche / arrêt" style="color:var(--red)">
+    <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M12 3v8"/><path d="M6.3 6.8a8 8 0 1 0 11.4 0"/></svg></button>
+  <button class="nk round b68" data-k="KEY_SOURCE" aria-label="Source">
+    <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="13" rx="2"/><path d="M10 9l3 2.5-3 2.5"/><path d="M8 21h8"/></svg></button>
+  <button class="nk round b68" data-k="KEY_CONTENTS" aria-label="Smart Hub">
+    <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 11l8-7 8 7v9H4z"/><path d="M10 20v-5h4v5"/></svg></button>
+  <button class="nk round b68" data-k="KEY_MUTE" aria-label="Muet">
+    <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9h4l5-4v14l-5-4H4z"/><path d="M17 9l4 6M21 9l-4 6"/></svg></button>
 </div>
 
-<div class="rock">
-  <div class="col">
-    <button data-k="KEY_VOLUP" data-rep>+</button><div>VOL</div><button data-k="KEY_VOLDOWN" data-rep>−</button>
+<button class="nk voice" id="btnVoice" aria-label="Commande vocale">
+  <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0"/><path d="M12 18v3"/></svg>
+  Commande vocale
+</button>
+
+<div class="pad">
+  <button class="nk" data-k="KEY_UP" data-rep aria-label="Haut" style="left:96px;top:14px;width:70px;height:58px">
+    <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M6 15l6-6 6 6"/></svg></button>
+  <button class="nk" data-k="KEY_DOWN" data-rep aria-label="Bas" style="left:96px;bottom:14px;width:70px;height:58px">
+    <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9l6 6 6-6"/></svg></button>
+  <button class="nk" data-k="KEY_LEFT" data-rep aria-label="Gauche" style="left:14px;top:96px;width:58px;height:70px">
+    <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M15 6l-6 6 6 6"/></svg></button>
+  <button class="nk" data-k="KEY_RIGHT" data-rep aria-label="Droite" style="right:14px;top:96px;width:58px;height:70px">
+    <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6l6 6-6 6"/></svg></button>
+  <button class="nk okb" data-k="KEY_ENTER" aria-label="OK">OK</button>
+</div>
+
+<div class="row" style="padding:0 16px">
+  <button class="nk round b56" data-k="KEY_RETURN" aria-label="Retour">
+    <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 14L4 9l5-5"/><path d="M4 9h10a6 6 0 0 1 0 12h-3"/></svg></button>
+  <button class="nk round b56" data-k="KEY_MENU" aria-label="Menu">
+    <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button>
+  <button class="nk round b56" id="btnNum" aria-label="Pavé numérique" style="font-size:13px;font-weight:700">123</button>
+  <button class="nk round b56" data-k="KEY_EXIT" aria-label="Quitter">
+    <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+</div>
+
+<div id="numpad" class="hide">
+  <div class="grid3">
+    <button class="nk" data-k="KEY_1">1</button><button class="nk" data-k="KEY_2">2</button><button class="nk" data-k="KEY_3">3</button>
+    <button class="nk" data-k="KEY_4">4</button><button class="nk" data-k="KEY_5">5</button><button class="nk" data-k="KEY_6">6</button>
+    <button class="nk" data-k="KEY_7">7</button><button class="nk" data-k="KEY_8">8</button><button class="nk" data-k="KEY_9">9</button>
+    <button class="nk" data-k="KEY_PRECH" style="font-size:12px">PRÉC.</button><button class="nk" data-k="KEY_0">0</button><button class="nk" data-k="KEY_GUIDE" style="font-size:12px">GUIDE</button>
   </div>
-  <div class="mid">
-    <button data-k="KEY_CONTENTS">Smart Hub</button>
-    <button data-k="KEY_MENU">Menu</button>
-    <button data-k="KEY_GUIDE">Guide</button>
-  </div>
-  <div class="col">
-    <button data-k="KEY_CHUP" data-rep>▲</button><div>CH</div><button data-k="KEY_CHDOWN" data-rep>▼</button>
+  <div class="grid4">
+    <button class="nk" data-k="KEY_RED" style="color:#c8352b">A</button>
+    <button class="nk" data-k="KEY_GREEN" style="color:#22833f">B</button>
+    <button class="nk" data-k="KEY_YELLOW" style="color:#a87d0c">C</button>
+    <button class="nk" data-k="KEY_CYAN" style="color:#2a5bc0">D</button>
   </div>
 </div>
 
-<div class="row c2" style="grid-template-columns:1fr 1fr">
-  <button class="small" id="btnMode">Mode pavé tactile</button>
-  <button class="small" id="btnNum">Pavé 123</button>
-</div>
-
-<div class="pad" id="pad">
-  <button data-k="KEY_TOOLS" class="small" style="height:auto;font-size:12px">Outils</button>
-  <button data-k="KEY_UP" data-rep>▲</button>
-  <button data-k="KEY_INFO" class="small" style="height:auto;font-size:12px">Info</button>
-  <button data-k="KEY_LEFT" data-rep>◀</button>
-  <button data-k="KEY_ENTER" class="ok">OK</button>
-  <button data-k="KEY_RIGHT" data-rep>▶</button>
-  <button data-k="KEY_RETURN" class="small" style="height:auto;font-size:12px">Retour</button>
-  <button data-k="KEY_DOWN" data-rep>▼</button>
-  <button data-k="KEY_EXIT" class="small" style="height:auto;font-size:12px">Quitter</button>
-</div>
-<div id="touch">Glisser pour naviguer · toucher pour OK<br>appui long = Retour</div>
-
-<div id="numpad">
-  <div class="row c3">
-    <button data-k="KEY_1">1</button><button data-k="KEY_2">2</button><button data-k="KEY_3">3</button>
-    <button data-k="KEY_4">4</button><button data-k="KEY_5">5</button><button data-k="KEY_6">6</button>
-    <button data-k="KEY_7">7</button><button data-k="KEY_8">8</button><button data-k="KEY_9">9</button>
-    <button data-k="KEY_PRECH">Préc.</button><button data-k="KEY_0">0</button><button data-k="KEY_TV">TV</button>
+<div class="pills">
+  <div class="pill inset">
+    <button class="nk" data-k="KEY_VOLDOWN" data-rep aria-label="Volume moins">−</button><span>VOL</span>
+    <button class="nk" data-k="KEY_VOLUP" data-rep aria-label="Volume plus">+</button>
+  </div>
+  <div class="pill inset">
+    <button class="nk" data-k="KEY_CHDOWN" data-rep aria-label="Chaîne moins">
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9l6 6 6-6"/></svg></button><span>CH</span>
+    <button class="nk" data-k="KEY_CHUP" data-rep aria-label="Chaîne plus">
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M6 15l6-6 6 6"/></svg></button>
   </div>
 </div>
 
-<div class="row c4">
-  <button class="small col-red" data-k="KEY_RED">A</button>
-  <button class="small col-green" data-k="KEY_GREEN">B</button>
-  <button class="small col-yellow" data-k="KEY_YELLOW">C</button>
-  <button class="small col-blue" data-k="KEY_CYAN">D</button>
+<div class="apps">
+  <button class="nk" data-app="netflix" aria-label="Netflix">
+    <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#c8352b" stroke-width="2" stroke-linejoin="round"><rect x="3" y="5" width="18" height="12" rx="2"/><path d="M10 8.5v5l4-2.5z" fill="#c8352b"/></svg>Netflix</button>
+  <button class="nk" data-app="youtube" aria-label="YouTube">
+    <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#c8352b" stroke-width="2"><rect x="2.5" y="5.5" width="19" height="13" rx="4"/><path d="M10 9v6l5-3z" fill="#c8352b"/></svg>YouTube</button>
+  <button class="nk" data-app="spotify" aria-label="Spotify">
+    <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#22833f" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M7.5 9.5c3-1 6.5-.7 9 .8M8 12.5c2.5-.7 5.2-.4 7.3.8M8.6 15.3c1.9-.5 3.9-.2 5.4.7"/></svg>Spotify</button>
+  <button class="nk" data-app="browser" aria-label="Navigateur">
+    <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="var(--acc)" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c2.5 3 2.5 15 0 18M12 3c-2.5 3-2.5 15 0 18"/></svg>Internet</button>
 </div>
 
-<div class="row c5">
-  <button class="small" data-k="KEY_REWIND">⏪</button>
-  <button class="small" data-k="KEY_PLAY">▶</button>
-  <button class="small" data-k="KEY_PAUSE">⏸</button>
-  <button class="small" data-k="KEY_STOP">⏹</button>
-  <button class="small" data-k="KEY_FF">⏩</button>
+<div class="grid5">
+  <button class="nk" data-k="KEY_REWIND" aria-label="Retour rapide"><svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor"><path d="M11 7v10l-7-5zM20 7v10l-7-5z"/></svg></button>
+  <button class="nk" data-k="KEY_PLAY" aria-label="Lecture"><svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor"><path d="M8 5v14l11-7z"/></svg></button>
+  <button class="nk" data-k="KEY_PAUSE" aria-label="Pause"><svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor"><path d="M7 5h4v14H7zM13 5h4v14h-4z"/></svg></button>
+  <button class="nk" data-k="KEY_STOP" aria-label="Stop"><svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="6" width="12" height="12" rx="1"/></svg></button>
+  <button class="nk" data-k="KEY_FF" aria-label="Avance rapide"><svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor"><path d="M4 7v10l7-5zM13 7v10l7-5z"/></svg></button>
 </div>
+
+<footer>Conçu par <b>Pape COLY</b> · SamRemote 221 v1.2</footer>
 
 <script>
 const A = window.Android || null;          // pont natif
@@ -167,10 +194,32 @@ const store = {
   set:(k,v)=>{try{localStorage.setItem(k,v)}catch(e){}}
 };
 let connected = false, authorised = false;
+let visible = true, pausedAt = 0, retry = 0, retryTimer = null, connecting = false;
+const pending = [];
+function isReady(){ return active === 'enc' ? !!duid : (connected && authorised); }
+function onReady(){
+  retry = 0; connecting = false;
+  while(pending.length){ const k = pending.shift(); setTimeout(() => sendKey(k), 120); }
+}
+function scheduleReconnect(){
+  clearTimeout(retryTimer);
+  if(!visible || !store.get('ip')) return;
+  const wait = Math.min(1500 * Math.pow(2, retry), 15000); retry++;
+  setStatus('Reconnexion dans ' + Math.round(wait / 1000) + ' s…', 'wait');
+  retryTimer = setTimeout(() => connect(store.get('ip')), wait);
+}
+window.onAppPause = () => { visible = false; pausedAt = Date.now(); clearTimeout(retryTimer); };
+window.onAppResume = () => {
+  visible = true;
+  const ip = store.get('ip'); if(!ip) return;
+  const long = pausedAt && (Date.now() - pausedAt > 15000);
+  if(long || !(A && A.isOpen()) || !isReady()){ retry = 0; connect(ip); }
+};
 
 function setStatus(t, state){
   $('status').textContent = t;
   $('dot').className = state || '';
+  $('chipTxt').textContent = state === 'on' ? 'Connecté' : state === 'wait' ? 'Connexion' : 'Hors ligne';
 }
 
 /* ---------- Connexion ---------- */
@@ -210,6 +259,7 @@ async function connect(ip){
   if(!validIp(ip)){ setStatus('Adresse IP invalide'); return; }
   store.set('ip', ip); $('ip').value = ip;
   if(A) A.disconnect();
+  clearTimeout(retryTimer); connecting = true;
   connected = false; authorised = false; duid = null;
   let mode = $('proto').value;
   if(mode === 'auto'){
@@ -304,8 +354,9 @@ function encMessage(d){
     const dec = JSON.parse(window.SmartCrypto.decryptData(ident.aesKey, a));
     if(dec.api === 'GetDUID'){
       duid = dec.result; connected = true; authorised = true;
-      setStatus('Connecté à ' + ident.ip + ' (chiffré)', 'on');
+      setStatus('Connecté à ' + ident.ip, 'on');
       $('setup').classList.add('hide');
+      onReady();
     }
   }catch(e){
     setStatus('Clé refusée par la TV : refaites l’appairage (Réglages > Appairer)');
@@ -327,8 +378,9 @@ window.onWsMessage = (txt) => {
   let m; try{ m = JSON.parse(txt) }catch(e){ return }
   if(m.event === 'ms.channel.connect'){
     authorised = true;
-    setStatus('Connecté à ' + store.get('ip') + ' (standard)', 'on');
+    setStatus('Connecté à ' + store.get('ip'), 'on');
     $('setup').classList.add('hide');
+    onReady();
   } else if(m.event === 'ms.channel.unauthorized'){
     authorised = false;
     setStatus('Refusé par la TV. Menu > Réseau > Gestionnaire de connexion : autoriser « SamRemote 221 »');
@@ -337,19 +389,27 @@ window.onWsMessage = (txt) => {
   }
 };
 window.onWsClose = (reason) => {
-  connected = false; authorised = false; duid = null; clearTimeout(initTimer);
+  const was = isReady();
+  connected = false; authorised = false; duid = null; clearTimeout(initTimer); connecting = false;
   setStatus('Déconnecté : ' + reason);
+  if(ident || was || active === 'ws') scheduleReconnect();
 };
 
 /* ---------- Envoi des touches ---------- */
+function queueKey(k){
+  const ip = store.get('ip');
+  if(!ip){ setStatus('Pas de TV configurée — ouvrez Réglages'); return; }
+  if(pending.length < 8) pending.push(k);
+  if(!connecting){ setStatus('Reconnexion…', 'wait'); retry = 0; connect(ip); }
+}
 function sendKey(k, cmd){
   if(active === 'enc'){
-    if(!duid){ setStatus('Pas connecté — ouvrez Réglages'); return; }
+    if(!duid){ queueKey(k); return; }
     A.send(emit('callCommon', enc({method:'POST', body:{plugin:'RemoteControl', version:'1.000', api:'SendRemoteKey',
       param1:duid, param2:'Click', param3:k, param4:'false'}})));
     return;
   }
-  if(!connected){ setStatus('Pas connecté — ouvrez Réglages'); return; }
+  if(!isReady()){ queueKey(k); return; }
   const msg = {method:'ms.remote.control',
     params:{Cmd:cmd||'Click', DataOfCmd:k, Option:'false', TypeOfRemote:'SendRemoteKey'}};
   A && A.send(JSON.stringify(msg));
@@ -368,44 +428,90 @@ document.querySelectorAll('button[data-k]').forEach(b => {
   ['pointerup','pointerleave','pointercancel'].forEach(ev => b.addEventListener(ev, stop));
 });
 
-/* ---------- Pavé tactile ---------- */
-let touchMode = false;
-$('btnMode').onclick = () => {
-  touchMode = !touchMode;
-  $('pad').style.display = touchMode ? 'none' : 'grid';
-  $('touch').style.display = touchMode ? 'flex' : 'none';
-  $('btnMode').textContent = touchMode ? 'Mode flèches' : 'Mode pavé tactile';
+/* ---------- Applications (DIAL, port 8080) ---------- */
+const APPS = {
+  netflix: {name:'Netflix', ids:['Netflix']},
+  youtube: {name:'YouTube', ids:['YouTube']},
+  spotify: {name:'Spotify', ids:['spotify-dial', 'Spotify']},
+  browser: {name:'Navigateur', ids:['org.tizen.browser', 'Browser', 'WebBrowser']}
 };
-(() => {
-  const el = $('touch'); let x0, y0, moved, lp, acc = {x:0, y:0};
-  const STEP = 45;
-  el.addEventListener('pointerdown', e => {
-    x0 = e.clientX; y0 = e.clientY; moved = false; acc = {x:0,y:0};
-    lp = setTimeout(() => { if(!moved){ moved = true; haptic(); sendKey('KEY_RETURN'); } }, 600);
-  });
-  el.addEventListener('pointermove', e => {
-    if(x0 === undefined) return;
-    const dx = e.clientX - x0, dy = e.clientY - y0;
-    if(Math.abs(dx) > STEP || Math.abs(dy) > STEP){
-      moved = true; clearTimeout(lp);
-      if(Math.abs(dx) > Math.abs(dy)) sendKey(dx > 0 ? 'KEY_RIGHT' : 'KEY_LEFT');
-      else sendKey(dy > 0 ? 'KEY_DOWN' : 'KEY_UP');
-      haptic(); x0 = e.clientX; y0 = e.clientY;
-    }
-  });
-  el.addEventListener('pointerup', () => {
-    clearTimeout(lp);
-    if(!moved){ haptic(); sendKey('KEY_ENTER'); }
-    x0 = undefined;
-  });
-})();
+async function launchApp(key){
+  const app = APPS[key], ip = store.get('ip');
+  if(!app || !ip){ setStatus('Pas de TV configurée'); return; }
+  setStatus('Ouverture de ' + app.name + '…', 'wait');
+  for(const id of app.ids){
+    const r = await http('POST', 'http://' + ip + ':8080/ws/apps/' + id, '');
+    if(r.code === 200 || r.code === 201){ setStatus(app.name + ' lancé', 'on'); return; }
+  }
+  setStatus(app.name + ' n’est pas disponible sur cette TV', isReady() ? 'on' : '');
+}
+document.querySelectorAll('button[data-app]').forEach(b => {
+  b.addEventListener('click', () => { haptic(); launchApp(b.dataset.app); });
+});
 
-$('btnNum').onclick = () => {
-  const n = $('numpad'); n.style.display = n.style.display === 'block' ? 'none' : 'block';
+/* ---------- Commande vocale ---------- */
+const NUMW = {zero:0, un:1, une:1, deux:2, trois:3, quatre:4, cinq:5, six:6, sept:7, huit:8, neuf:9, dix:10,
+  onze:11, douze:12, treize:13, quatorze:14, quinze:15, seize:16, vingt:20};
+function norm(s){ return s.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[’']/g, ' '); }
+function numIn(p){
+  const d = p.match(/\d+/); if(d) return parseInt(d[0], 10);
+  for(const w of p.split(/\s+/)) if(NUMW[w] !== undefined) return NUMW[w];
+  return null;
+}
+function digits(n){ return String(n).split('').map(c => ({key:'KEY_' + c})); }
+function rep(key, n){ return Array.from({length: Math.max(1, Math.min(n || 1, 20))}, () => ({key})); }
+function parseVoice(text){
+  const out = [];
+  for(const p of norm(text).split(/\b(?:puis|ensuite|et apres|et)\b/)){
+    const n = numIn(p), t = s => new RegExp(s).test(p);
+    if(t('netflix')) out.push({app:'netflix'});
+    else if(t('youtube|you tube')) out.push({app:'youtube'});
+    else if(t('spotify')) out.push({app:'spotify'});
+    else if(t('navigateur|internet|browser|\\bweb\\b')) out.push({app:'browser'});
+    else if(t('(monte|augmente|hausse|plus fort)') && !t('chaine')) out.push(...rep('KEY_VOLUP', n || 3));
+    else if(t('(baisse|diminue|moins fort)') && !t('chaine')) out.push(...rep('KEY_VOLDOWN', n || 3));
+    else if(t('(coupe|muet|silence|mute|remets le son|reactive le son)')) out.push({key:'KEY_MUTE'});
+    else if(t('(eteins|eteindre|arrete la tele|power)')) out.push({key:'KEY_POWER'});
+    else if(t('chaine')){
+      if(t('(suivante|plus|monte)')) out.push(...rep('KEY_CHUP', 1));
+      else if(t('(precedente|moins|baisse|derniere)')) out.push({key:'KEY_CHDOWN'});
+      else if(n !== null) out.push(...digits(n));
+    }
+    else if(t('hdmi')) out.push({key:'KEY_HDMI'});
+    else if(t('source')) out.push({key:'KEY_SOURCE'});
+    else if(t('(accueil|smart hub|maison)')) out.push({key:'KEY_CONTENTS'});
+    else if(t('menu')) out.push({key:'KEY_MENU'});
+    else if(t('guide|programme')) out.push({key:'KEY_GUIDE'});
+    else if(t('retour')) out.push({key:'KEY_RETURN'});
+    else if(t('(quitte|quitter|sortir|sors|exit)')) out.push({key:'KEY_EXIT'});
+    else if(t('haut')) out.push(...rep('KEY_UP', n));
+    else if(t('\\bbas\\b')) out.push(...rep('KEY_DOWN', n));
+    else if(t('gauche')) out.push(...rep('KEY_LEFT', n));
+    else if(t('droite')) out.push(...rep('KEY_RIGHT', n));
+    else if(t('(\\bok\\b|valide|entree|selectionne)')) out.push({key:'KEY_ENTER'});
+    else if(t('pause')) out.push({key:'KEY_PAUSE'});
+    else if(t('(lecture|play|reprend)')) out.push({key:'KEY_PLAY'});
+    else if(t('stop')) out.push({key:'KEY_STOP'});
+    else if(t('avance')) out.push({key:'KEY_FF'});
+    else if(t('(recule|rembobine)')) out.push({key:'KEY_REWIND'});
+    else if(n !== null) out.push(...digits(n));
+  }
+  return out;
+}
+window.onVoice = (text) => {
+  if(!text){ setStatus('Aucune commande entendue', isReady() ? 'on' : ''); return; }
+  const acts = parseVoice(text);
+  if(!acts.length){ setStatus('« ' + text + ' » : commande non reconnue', isReady() ? 'on' : ''); return; }
+  setStatus('« ' + text + ' »', isReady() ? 'on' : 'wait');
+  acts.forEach((a, i) => setTimeout(() => a.app ? launchApp(a.app) : sendKey(a.key), i * 260));
 };
+window.onVoiceError = (m) => setStatus(m);
+$('btnVoice').onclick = () => { haptic(); A ? A.voice() : setStatus('Disponible dans l’appli Android'); };
+
+$('btnNum').onclick = () => { $('numpad').classList.toggle('hide'); };
 
 /* ---------- Réglages / recherche ---------- */
-$('btnSetup').onclick = () => $('setup').classList.toggle('hide');
+$('btnSetup').onclick = () => { haptic(); $('setup').classList.toggle('hide'); };
 $('btnConnect').onclick = () => connect();
 $('proto').value = store.get('proto') || 'auto';
 $('proto').onchange = e => store.set('proto', e.target.value);
@@ -430,7 +536,7 @@ window.onScanResult = (ip, info) => {
     model = d.modelName || d.model || '';
   }catch(e){}
   const b = document.createElement('button');
-  b.innerHTML = '<b>' + name + '</b><br>' + ip + (model ? ' · ' + model : '');
+  b.className = 'nk'; b.innerHTML = '<b>' + name + '</b><br>' + ip + (model ? ' · ' + model : '');
   b.onclick = () => connect(ip);
   $('found').appendChild(b);
 };
