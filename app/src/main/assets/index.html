@@ -1,0 +1,278 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>SamRemote 221</title>
+<style>
+  :root{
+    --bg:#0b0b0c; --panel:#151517; --key:#1f1f22; --key2:#2a2a2e; --line:#2f2f34;
+    --txt:#e9e9ec; --dim:#8a8a92; --gold:#c9a24a; --red:#d63b32; --ok:#3fae5a;
+  }
+  *{box-sizing:border-box;-webkit-tap-highlight-color:transparent;user-select:none}
+  html,body{margin:0;background:var(--bg);color:var(--txt);font-family:Calibri,"Segoe UI",Roboto,sans-serif}
+  body{padding:10px 14px 24px;max-width:460px;margin:0 auto}
+  header{display:flex;align-items:center;gap:10px;padding:4px 0 10px;border-bottom:1px solid var(--line)}
+  header h1{font-size:17px;font-weight:600;margin:0;flex:1;letter-spacing:.3px}
+  header h1 span{color:var(--gold)}
+  #dot{width:10px;height:10px;border-radius:50%;background:#555}
+  #dot.on{background:var(--ok)} #dot.wait{background:var(--gold)}
+  #status{font-size:12px;color:var(--dim);min-height:16px;padding:6px 0 8px}
+  button{font:inherit;color:var(--txt);background:var(--key);border:1px solid var(--line);border-radius:6px;
+         padding:0;height:52px;font-size:14px;touch-action:manipulation}
+  button:active,button.hit{background:var(--key2);border-color:var(--gold)}
+  .row{display:grid;gap:8px;margin:8px 0}
+  .c3{grid-template-columns:repeat(3,1fr)} .c4{grid-template-columns:repeat(4,1fr)} .c5{grid-template-columns:repeat(5,1fr)}
+  .power{color:var(--red);font-weight:700;font-size:24px}
+  .small{height:40px;font-size:12px}
+  .lbl{font-size:11px;color:var(--dim);text-transform:uppercase;letter-spacing:1px;margin:14px 0 2px}
+  /* Pavé directionnel */
+  .pad{display:grid;grid-template-columns:1fr 1.15fr 1fr;grid-template-rows:62px 74px 62px;gap:6px;margin:10px 0}
+  .pad button{height:auto;font-size:20px}
+  .pad .ok{font-size:15px;font-weight:700;border-color:var(--gold);color:var(--gold)}
+  /* Volume / chaîne */
+  .rock{display:grid;grid-template-columns:1fr 1.15fr 1fr;gap:6px;align-items:stretch}
+  .rock .col{display:grid;grid-template-rows:56px 26px 56px;gap:0;border:1px solid var(--line);border-radius:6px;overflow:hidden}
+  .rock .col button{border:0;border-radius:0;height:auto;font-size:22px}
+  .rock .col div{display:flex;align-items:center;justify-content:center;font-size:11px;color:var(--dim);background:var(--key);letter-spacing:1px}
+  .mid{display:grid;grid-template-rows:1fr 1fr 1fr;gap:6px}
+  .mid button{height:auto}
+  /* Touchpad */
+  #touch{height:190px;border:1px solid var(--line);border-radius:6px;background:var(--panel);display:none;
+         align-items:center;justify-content:center;color:var(--dim);font-size:13px;text-align:center;padding:20px;margin:10px 0}
+  .col-red{color:#e5534b}.col-green{color:#46b35a}.col-yellow{color:#d9b43c}.col-blue{color:#4a8fe0}
+  /* Réglages */
+  #setup{border:1px solid var(--line);border-radius:6px;padding:12px;margin:10px 0;background:var(--panel)}
+  #setup input{width:100%;height:44px;background:var(--bg);color:var(--txt);border:1px solid var(--line);border-radius:6px;
+               padding:0 10px;font:inherit;font-size:16px}
+  #setup input[type=checkbox]{width:20px;height:20px;flex:none;accent-color:var(--gold)}
+  #found button{width:100%;height:auto;padding:10px;text-align:left;margin-top:6px;font-size:13px}
+  #found b{color:var(--gold)}
+  label.chk{display:flex;align-items:center;gap:8px;font-size:13px;color:var(--dim);margin-top:10px}
+  .hide{display:none!important}
+  #numpad{display:none}
+</style>
+</head>
+<body>
+
+<header>
+  <div id="dot"></div>
+  <h1>SamRemote <span>221</span></h1>
+  <button class="small" style="width:64px" id="btnSetup">Réglages</button>
+</header>
+<div id="status">Non connecté</div>
+
+<section id="setup" class="hide">
+  <div class="lbl" style="margin-top:0">Adresse IP de la TV</div>
+  <input id="ip" inputmode="decimal" placeholder="ex. 192.168.1.25">
+  <div class="row c2" style="grid-template-columns:1fr 1fr">
+    <button id="btnConnect">Connecter</button>
+    <button id="btnScan">Rechercher</button>
+  </div>
+  <div id="found"></div>
+  <label class="chk"><input type="checkbox" id="volKeys"> Boutons volume du téléphone = volume TV</label>
+  <label class="chk"><input type="checkbox" id="autoCon" checked> Connexion automatique au démarrage</label>
+</section>
+
+<div class="row c4">
+  <button class="power" data-k="KEY_POWER">⏻</button>
+  <button data-k="KEY_SOURCE">Source</button>
+  <button data-k="KEY_HDMI">HDMI</button>
+  <button data-k="KEY_MUTE">Muet</button>
+</div>
+
+<div class="rock">
+  <div class="col">
+    <button data-k="KEY_VOLUP" data-rep>+</button><div>VOL</div><button data-k="KEY_VOLDOWN" data-rep>−</button>
+  </div>
+  <div class="mid">
+    <button data-k="KEY_CONTENTS">Smart Hub</button>
+    <button data-k="KEY_MENU">Menu</button>
+    <button data-k="KEY_GUIDE">Guide</button>
+  </div>
+  <div class="col">
+    <button data-k="KEY_CHUP" data-rep>▲</button><div>CH</div><button data-k="KEY_CHDOWN" data-rep>▼</button>
+  </div>
+</div>
+
+<div class="row c2" style="grid-template-columns:1fr 1fr">
+  <button class="small" id="btnMode">Mode pavé tactile</button>
+  <button class="small" id="btnNum">Pavé 123</button>
+</div>
+
+<div class="pad" id="pad">
+  <button data-k="KEY_TOOLS" class="small" style="height:auto;font-size:12px">Outils</button>
+  <button data-k="KEY_UP" data-rep>▲</button>
+  <button data-k="KEY_INFO" class="small" style="height:auto;font-size:12px">Info</button>
+  <button data-k="KEY_LEFT" data-rep>◀</button>
+  <button data-k="KEY_ENTER" class="ok">OK</button>
+  <button data-k="KEY_RIGHT" data-rep>▶</button>
+  <button data-k="KEY_RETURN" class="small" style="height:auto;font-size:12px">Retour</button>
+  <button data-k="KEY_DOWN" data-rep>▼</button>
+  <button data-k="KEY_EXIT" class="small" style="height:auto;font-size:12px">Quitter</button>
+</div>
+<div id="touch">Glisser pour naviguer · toucher pour OK<br>appui long = Retour</div>
+
+<div id="numpad">
+  <div class="row c3">
+    <button data-k="KEY_1">1</button><button data-k="KEY_2">2</button><button data-k="KEY_3">3</button>
+    <button data-k="KEY_4">4</button><button data-k="KEY_5">5</button><button data-k="KEY_6">6</button>
+    <button data-k="KEY_7">7</button><button data-k="KEY_8">8</button><button data-k="KEY_9">9</button>
+    <button data-k="KEY_PRECH">Préc.</button><button data-k="KEY_0">0</button><button data-k="KEY_TV">TV</button>
+  </div>
+</div>
+
+<div class="row c4">
+  <button class="small col-red" data-k="KEY_RED">A</button>
+  <button class="small col-green" data-k="KEY_GREEN">B</button>
+  <button class="small col-yellow" data-k="KEY_YELLOW">C</button>
+  <button class="small col-blue" data-k="KEY_CYAN">D</button>
+</div>
+
+<div class="row c5">
+  <button class="small" data-k="KEY_REWIND">⏪</button>
+  <button class="small" data-k="KEY_PLAY">▶</button>
+  <button class="small" data-k="KEY_PAUSE">⏸</button>
+  <button class="small" data-k="KEY_STOP">⏹</button>
+  <button class="small" data-k="KEY_FF">⏩</button>
+</div>
+
+<script>
+const A = window.Android || null;          // pont natif
+const $ = id => document.getElementById(id);
+const store = {
+  get:k=>{try{return localStorage.getItem(k)}catch(e){return null}},
+  set:(k,v)=>{try{localStorage.setItem(k,v)}catch(e){}}
+};
+let connected = false, authorised = false;
+
+function setStatus(t, state){
+  $('status').textContent = t;
+  $('dot').className = state || '';
+}
+
+/* ---------- Connexion ---------- */
+function connect(ip){
+  ip = (ip || $('ip').value).trim();
+  if(!/^\d{1,3}(\.\d{1,3}){3}$/.test(ip)){ setStatus('Adresse IP invalide'); return; }
+  store.set('ip', ip); $('ip').value = ip;
+  setStatus('Connexion à ' + ip + '…', 'wait');
+  if(A) A.connect(ip, 'SamRemote 221');
+}
+window.onWsOpen = () => {
+  connected = true;
+  setStatus('Connecté — acceptez la demande « Autoriser » sur la TV si elle apparaît', 'wait');
+};
+window.onWsMessage = (txt) => {
+  let m; try{ m = JSON.parse(txt) }catch(e){ return }
+  if(m.event === 'ms.channel.connect'){
+    authorised = true;
+    setStatus('Connecté à ' + store.get('ip'), 'on');
+    $('setup').classList.add('hide');
+  } else if(m.event === 'ms.channel.unauthorized'){
+    authorised = false;
+    setStatus('Refusé par la TV. Menu > Réseau > Gestionnaire de connexion : autoriser « SamRemote 221 »');
+  } else if(m.event === 'ms.channel.timeOut'){
+    setStatus('Délai dépassé : validez la demande sur la TV puis reconnectez');
+  }
+};
+window.onWsClose = (reason) => {
+  connected = false; authorised = false;
+  setStatus('Déconnecté : ' + reason);
+};
+
+/* ---------- Envoi des touches ---------- */
+function sendKey(k, cmd){
+  if(!connected){ setStatus('Pas connecté — ouvrez Réglages'); return; }
+  const msg = {method:'ms.remote.control',
+    params:{Cmd:cmd||'Click', DataOfCmd:k, Option:'false', TypeOfRemote:'SendRemoteKey'}};
+  A && A.send(JSON.stringify(msg));
+}
+function haptic(){ A && A.haptic(); }
+window.onHwKey = haptic;
+
+document.querySelectorAll('button[data-k]').forEach(b => {
+  const k = b.dataset.k, rep = b.hasAttribute('data-rep');
+  let t1, t2;
+  const stop = () => { clearTimeout(t1); clearInterval(t2); b.classList.remove('hit'); };
+  b.addEventListener('pointerdown', e => {
+    e.preventDefault(); b.classList.add('hit'); haptic(); sendKey(k);
+    if(rep){ t1 = setTimeout(() => { t2 = setInterval(() => sendKey(k), 140); }, 450); }
+  });
+  ['pointerup','pointerleave','pointercancel'].forEach(ev => b.addEventListener(ev, stop));
+});
+
+/* ---------- Pavé tactile ---------- */
+let touchMode = false;
+$('btnMode').onclick = () => {
+  touchMode = !touchMode;
+  $('pad').style.display = touchMode ? 'none' : 'grid';
+  $('touch').style.display = touchMode ? 'flex' : 'none';
+  $('btnMode').textContent = touchMode ? 'Mode flèches' : 'Mode pavé tactile';
+};
+(() => {
+  const el = $('touch'); let x0, y0, moved, lp, acc = {x:0, y:0};
+  const STEP = 45;
+  el.addEventListener('pointerdown', e => {
+    x0 = e.clientX; y0 = e.clientY; moved = false; acc = {x:0,y:0};
+    lp = setTimeout(() => { if(!moved){ moved = true; haptic(); sendKey('KEY_RETURN'); } }, 600);
+  });
+  el.addEventListener('pointermove', e => {
+    if(x0 === undefined) return;
+    const dx = e.clientX - x0, dy = e.clientY - y0;
+    if(Math.abs(dx) > STEP || Math.abs(dy) > STEP){
+      moved = true; clearTimeout(lp);
+      if(Math.abs(dx) > Math.abs(dy)) sendKey(dx > 0 ? 'KEY_RIGHT' : 'KEY_LEFT');
+      else sendKey(dy > 0 ? 'KEY_DOWN' : 'KEY_UP');
+      haptic(); x0 = e.clientX; y0 = e.clientY;
+    }
+  });
+  el.addEventListener('pointerup', () => {
+    clearTimeout(lp);
+    if(!moved){ haptic(); sendKey('KEY_ENTER'); }
+    x0 = undefined;
+  });
+})();
+
+$('btnNum').onclick = () => {
+  const n = $('numpad'); n.style.display = n.style.display === 'block' ? 'none' : 'block';
+};
+
+/* ---------- Réglages / recherche ---------- */
+$('btnSetup').onclick = () => $('setup').classList.toggle('hide');
+$('btnConnect').onclick = () => connect();
+$('btnScan').onclick = () => {
+  $('found').innerHTML = '';
+  setStatus('Recherche des TV Samsung sur le Wi-Fi…', 'wait');
+  A && A.scan();
+};
+window.onScanResult = (ip, info) => {
+  let name = 'Appareil Samsung', model = '';
+  try{
+    const j = JSON.parse(info);
+    const d = j.device || j;
+    name = d.name || j.name || name;
+    model = d.modelName || d.model || '';
+  }catch(e){}
+  const b = document.createElement('button');
+  b.innerHTML = '<b>' + name + '</b><br>' + ip + (model ? ' · ' + model : '');
+  b.onclick = () => connect(ip);
+  $('found').appendChild(b);
+};
+window.onScanDone = (n) => {
+  setStatus(n ? n + ' appareil(s) trouvé(s) — touchez pour connecter'
+              : 'Aucune TV trouvée. Vérifiez le Wi-Fi ou saisissez l’IP (Menu TV > Réseau > État du réseau)');
+};
+
+$('volKeys').checked = A ? A.getVolumeKeys() : true;
+$('volKeys').onchange = e => A && A.setVolumeKeys(e.target.checked);
+$('autoCon').checked = store.get('auto') !== '0';
+$('autoCon').onchange = e => store.set('auto', e.target.checked ? '1' : '0');
+
+/* ---------- Démarrage ---------- */
+const saved = store.get('ip');
+if(saved){ $('ip').value = saved; if($('autoCon').checked) connect(saved); else $('setup').classList.remove('hide'); }
+else { $('setup').classList.remove('hide'); $('btnScan').click(); }
+</script>
+</body>
+</html>
