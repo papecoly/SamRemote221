@@ -61,7 +61,12 @@
   .note b{color:var(--txt)}
   footer{text-align:center;font-size:11px;color:var(--dim);letter-spacing:.4px;padding-top:4px}
   footer b{color:var(--txt);font-weight:700}
-  .duo{display:grid;grid-template-columns:1.4fr 1fr;gap:16px;margin-bottom:24px}
+  .duo{display:grid;grid-template-columns:repeat(3,1fr);gap:14px;margin-bottom:24px}
+  .duo .voice{font-size:14px;gap:8px}
+  #air{margin-bottom:24px}
+  #airPad{width:100%;height:210px;border-radius:24px;flex-direction:column;gap:10px;font-size:13px;color:var(--dim);text-align:center;line-height:1.5}
+  #airPad.hit{color:var(--acc)}
+  .panel input[type=range]{width:100%;accent-color:var(--acc)}
   .duo .voice{margin-bottom:0}
   #kbd{margin-bottom:24px}
   #kbd textarea{width:100%;min-height:70px;border:0;border-radius:16px;padding:12px;background:var(--bg);color:var(--txt);
@@ -131,7 +136,26 @@
   <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2.5" y="6" width="19" height="12" rx="2"/><path d="M6 10h.01M10 10h.01M14 10h.01M18 10h.01M7 14h10"/></svg>
   Clavier
 </button>
+<button class="nk voice" id="btnAir" aria-label="Air souris">
+  <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="7" y="3" width="10" height="18" rx="5"/><path d="M12 3v6"/></svg>
+  Air
+</button>
 </div>
+
+<section id="air" class="panel inset hide">
+  <button class="nk" id="airPad" aria-label="Zone air souris">
+    <svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><rect x="7" y="3" width="10" height="18" rx="5"/><path d="M12 3v6"/></svg>
+    <span id="airHint">Maintenez le doigt ici et bougez le téléphone<br>Toucher rapide = clic</span>
+  </button>
+  <div class="lbl">Mode</div>
+  <select id="airMode">
+    <option value="nav">Navigation (flèches + OK)</option>
+    <option value="ptr">Pointeur (expérimental)</option>
+  </select>
+  <div class="lbl">Sensibilité</div>
+  <input type="range" id="airSens" min="1" max="10" step="1" value="5">
+  <div class="three"><button class="nk" data-k="KEY_RETURN">Retour</button><button class="nk" data-k="KEY_ENTER">OK</button><button class="nk" id="airClose">Fermer</button></div>
+</section>
 
 <section id="kbd" class="panel inset hide">
   <div class="lbl">Texte à envoyer à la TV</div>
@@ -219,7 +243,7 @@
   <button class="nk" data-k="KEY_FF" aria-label="Avance rapide"><svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor"><path d="M4 7v10l7-5zM13 7v10l7-5z"/></svg></button>
 </div>
 
-<footer>Conçu par <b>Pape COLY</b> · SamRemote 221 v1.3</footer>
+<footer>Conçu par <b>Pape COLY</b> · SamRemote 221 v1.4</footer>
 
 <script>
 const A = window.Android || null;          // pont natif
@@ -461,6 +485,64 @@ function sendKey(k, cmd){
 }
 function haptic(){ A && A.haptic(); }
 window.onHwKey = haptic;
+
+/* ---------- Air souris ---------- */
+let airHold = false, airDownAt = 0, airMoves = 0, ax = 0, ay = 0, pAcc = {x:0, y:0}, pLast = 0, pCount = 0;
+function airSens(){ return parseInt($('airSens').value, 10) || 5; }
+function ptrSend(cmd, x, y){
+  if(active === 'enc'){
+    if(!duid) return;
+    const body = {plugin:'RemoteControl', version:'1.000', api:'ProcessMouseDevice', param1:duid, param2:cmd,
+                  param3: cmd === 'Move' ? JSON.stringify({x, y, Time:String(Date.now())}) : ''};
+    if(cmd !== 'Move' || pCount++ % 20 === 0) log('→ ' + JSON.stringify(body).slice(0, 200));
+    A.send(emit('callCommon', enc({method:'POST', body})));
+  } else if(isReady()){
+    const params = cmd === 'Move' ? {Cmd:'Move', Position:{x, y, Time:String(Date.now())}, TypeOfRemote:'ProcessMouseDevice'}
+                                  : {Cmd:cmd, TypeOfRemote:'ProcessMouseDevice'};
+    if(cmd !== 'Move' || pCount++ % 20 === 0) log('→ ' + JSON.stringify(params).slice(0, 200));
+    A.send(JSON.stringify({method:'ms.remote.control', params}));
+  }
+}
+window.onGyro = (dx, dy) => {
+  if(!airHold) return;
+  const s = airSens();
+  if($('airMode').value === 'nav'){
+    const th = 22 - s * 1.8;                 // degrés par pas : 20° (sens 1) à 4° (sens 10)
+    ax += dx; ay += dy;
+    if(Math.abs(ax) >= th){ sendKey(ax > 0 ? 'KEY_RIGHT' : 'KEY_LEFT'); haptic(); airMoves++; ax = 0; ay = 0; }
+    else if(Math.abs(ay) >= th){ sendKey(ay > 0 ? 'KEY_DOWN' : 'KEY_UP'); haptic(); airMoves++; ax = 0; ay = 0; }
+  } else {
+    pAcc.x += dx * s * 3; pAcc.y += dy * s * 3;
+    if(Math.abs(pAcc.x) + Math.abs(pAcc.y) > 1.5) airMoves++;
+    const now = Date.now();
+    if(now - pLast >= 60 && (Math.abs(pAcc.x) >= 1 || Math.abs(pAcc.y) >= 1)){
+      ptrSend('Move', Math.round(pAcc.x), Math.round(pAcc.y)); pAcc = {x:0, y:0}; pLast = now;
+    }
+  }
+};
+window.onGyroError = () => { setStatus('Ce téléphone n’a pas de gyroscope'); airHold = false; };
+(() => {
+  const pad = $('airPad');
+  const end = () => {
+    if(!airHold) return;
+    airHold = false; pad.classList.remove('hit'); A && A.gyro(false);
+    if(Date.now() - airDownAt < 280 && airMoves === 0){
+      haptic();
+      if($('airMode').value === 'nav') sendKey('KEY_ENTER'); else ptrSend('LeftClick');
+    }
+  };
+  pad.addEventListener('pointerdown', e => {
+    e.preventDefault(); airHold = true; airDownAt = Date.now(); airMoves = 0; ax = ay = 0; pAcc = {x:0, y:0};
+    pad.classList.add('hit'); A && A.gyro(true);
+  });
+  ['pointerup', 'pointercancel', 'pointerleave'].forEach(ev => pad.addEventListener(ev, end));
+})();
+$('btnAir').onclick = () => { haptic(); $('air').classList.toggle('hide'); };
+$('airClose').onclick = () => { $('air').classList.add('hide'); };
+$('airMode').value = store.get('airMode') || 'nav';
+$('airMode').onchange = e => store.set('airMode', e.target.value);
+$('airSens').value = store.get('airSens') || '5';
+$('airSens').oninput = e => store.set('airSens', e.target.value);
 
 document.querySelectorAll('button[data-k]').forEach(b => {
   const k = b.dataset.k, rep = b.hasAttribute('data-rep');

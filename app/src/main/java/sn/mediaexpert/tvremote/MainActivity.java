@@ -38,7 +38,7 @@ import java.util.concurrent.atomic.AtomicInteger;
  * Protocole : WebSocket ws://IP_TV:8001/api/v2/channels/samsung.remote.control
  * L'interface est en HTML (assets/index.html), la partie réseau est native.
  */
-public class MainActivity extends Activity implements TvSocket.Listener {
+public class MainActivity extends Activity implements TvSocket.Listener, android.hardware.SensorEventListener {
 
     private WebView web;
     private TvSocket socket;
@@ -91,8 +91,47 @@ public class MainActivity extends Activity implements TvSocket.Listener {
     @Override
     protected void onPause() {
         super.onPause();
+        stopGyro();
         if (web != null) js("window.onAppPause && onAppPause()");
     }
+
+    /* ---------- Air souris : gyroscope ---------- */
+    private android.hardware.SensorManager sensors;
+    private float accX, accY;
+    private long lastTs, lastPush;
+
+    private void startGyro() {
+        if (sensors == null) sensors = (android.hardware.SensorManager) getSystemService(SENSOR_SERVICE);
+        android.hardware.Sensor g = sensors == null ? null : sensors.getDefaultSensor(android.hardware.Sensor.TYPE_GYROSCOPE);
+        if (g == null) { js("window.onGyroError && onGyroError()"); return; }
+        accX = accY = 0; lastTs = 0;
+        sensors.registerListener(this, g, android.hardware.SensorManager.SENSOR_DELAY_GAME);
+    }
+
+    private void stopGyro() {
+        if (sensors != null) sensors.unregisterListener(this);
+    }
+
+    @Override
+    public void onSensorChanged(android.hardware.SensorEvent e) {
+        if (lastTs != 0) {
+            float dt = (e.timestamp - lastTs) / 1e9f;
+            // portrait : rotation gauche/droite = axe Z, inclinaison haut/bas = axe X (rad/s -> degrés)
+            accX += (float) Math.toDegrees(-e.values[2] * dt);
+            accY += (float) Math.toDegrees(-e.values[0] * dt);
+        }
+        lastTs = e.timestamp;
+        long now = android.os.SystemClock.uptimeMillis();
+        if (now - lastPush >= 33) {
+            lastPush = now;
+            final float dx = accX, dy = accY;
+            accX = accY = 0;
+            js("window.onGyro && onGyro(" + dx + "," + dy + ")");
+        }
+    }
+
+    @Override
+    public void onAccuracyChanged(android.hardware.Sensor s, int a) { }
 
     /* ---------- Commande vocale ---------- */
     private static final int REQ_VOICE = 42;
@@ -223,6 +262,11 @@ public class MainActivity extends Activity implements TvSocket.Listener {
                 android.content.ClipboardManager cm = (android.content.ClipboardManager) getSystemService(CLIPBOARD_SERVICE);
                 if (cm != null) cm.setPrimaryClip(android.content.ClipData.newPlainText("SamRemote 221", text));
             });
+        }
+
+        @JavascriptInterface
+        public void gyro(boolean on) {
+            runOnUiThread(() -> { if (on) startGyro(); else stopGyro(); });
         }
 
         @JavascriptInterface
