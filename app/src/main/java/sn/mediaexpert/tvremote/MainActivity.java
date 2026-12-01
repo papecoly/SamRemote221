@@ -69,8 +69,8 @@ public class MainActivity extends Activity implements TvSocket.Listener {
         if (volumeKeys && socket != null && socket.isOpen()
                 && (k == KeyEvent.KEYCODE_VOLUME_UP || k == KeyEvent.KEYCODE_VOLUME_DOWN)) {
             if (e.getAction() == KeyEvent.ACTION_DOWN) {
-                sendKey(k == KeyEvent.KEYCODE_VOLUME_UP ? "KEY_VOLUP" : "KEY_VOLDOWN");
-                js("window.onHwKey && onHwKey()");
+                js("window.sendKey && sendKey('" + (k == KeyEvent.KEYCODE_VOLUME_UP ? "KEY_VOLUP" : "KEY_VOLDOWN") + "');"
+                        + "window.onHwKey && onHwKey()");
             }
             return true;
         }
@@ -81,21 +81,6 @@ public class MainActivity extends Activity implements TvSocket.Listener {
     protected void onDestroy() {
         if (socket != null) socket.close();
         super.onDestroy();
-    }
-
-    private void sendKey(String key) {
-        if (socket == null) return;
-        try {
-            JSONObject p = new JSONObject();
-            p.put("Cmd", "Click");
-            p.put("DataOfCmd", key);
-            p.put("Option", "false");
-            p.put("TypeOfRemote", "SendRemoteKey");
-            JSONObject m = new JSONObject();
-            m.put("method", "ms.remote.control");
-            m.put("params", p);
-            socket.sendText(m.toString());
-        } catch (Exception ignored) { }
     }
 
     private void js(final String code) {
@@ -110,11 +95,68 @@ public class MainActivity extends Activity implements TvSocket.Listener {
     /* ---------- Pont JS -> natif ---------- */
     private class Bridge {
 
+        /** Canal standard (TV 2016+) : ws://ip:8001/api/v2/channels/samsung.remote.control */
         @JavascriptInterface
         public void connect(String ip, String appName) {
+            String name = android.util.Base64.encodeToString(appName.getBytes(java.nio.charset.StandardCharsets.UTF_8),
+                    android.util.Base64.NO_WRAP);
+            wsConnect(ip, 8001, "/api/v2/channels/samsung.remote.control?name=" + name);
+        }
+
+        /** WebSocket générique (utilisé par le protocole chiffré 2014-2015 sur le port 8000). */
+        @JavascriptInterface
+        public void wsConnect(String ip, int port, String path) {
             if (socket != null) socket.close();
-            socket = new TvSocket(ip, 8001, appName, MainActivity.this);
+            socket = new TvSocket(ip, port, path, MainActivity.this);
             socket.start();
+        }
+
+        /** Requête HTTP asynchrone sans contrainte CORS ; réponse via window.onHttp(id, status, body). */
+        @JavascriptInterface
+        public void http(final int id, final String method, final String url, final String body) {
+            new Thread(() -> {
+                int code = -1;
+                String text = "";
+                HttpURLConnection c = null;
+                try {
+                    c = (HttpURLConnection) new URL(url).openConnection();
+                    c.setConnectTimeout(4000);
+                    c.setReadTimeout(8000);
+                    c.setRequestMethod(method);
+                    if (body != null && body.length() > 0) {
+                        c.setDoOutput(true);
+                        c.setRequestProperty("Content-Type", body.startsWith("{") ? "application/json" : "text/plain");
+                        c.getOutputStream().write(body.getBytes("UTF-8"));
+                    }
+                    code = c.getResponseCode();
+                    InputStream in = code >= 400 ? c.getErrorStream() : c.getInputStream();
+                    if (in != null) {
+                        ByteArrayOutputStream out = new ByteArrayOutputStream();
+                        byte[] buf = new byte[4096];
+                        int n;
+                        while ((n = in.read(buf)) > 0 && out.size() < 262144) out.write(buf, 0, n);
+                        text = out.toString("UTF-8");
+                    }
+                } catch (Exception e) {
+                    text = String.valueOf(e.getMessage());
+                } finally {
+                    if (c != null) c.disconnect();
+                }
+                js("window.onHttp && onHttp(" + id + "," + code + "," + JSONObject.quote(text) + ")");
+            }).start();
+        }
+
+        /** Teste les ports de contrôle Samsung connus ; résultat via window.onProbe(json). */
+        @JavascriptInterface
+        public void probe(final String ip) {
+            new Thread(() -> {
+                int[] ports = {55000, 7676, 8000, 8001, 8002, 8080, 9197};
+                JSONObject r = new JSONObject();
+                for (int p : ports) {
+                    try { r.put(String.valueOf(p), portOpen(ip, p, 800)); } catch (Exception ignored) { }
+                }
+                js("window.onProbe && onProbe(" + JSONObject.quote(r.toString()) + ")");
+            }).start();
         }
 
         @JavascriptInterface

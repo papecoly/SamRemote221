@@ -48,6 +48,9 @@
   #setup input[type=checkbox]{width:20px;height:20px;flex:none;accent-color:var(--gold)}
   #found button{width:100%;height:auto;padding:10px;text-align:left;margin-top:6px;font-size:13px}
   #found b{color:var(--gold)}
+  #setup select{width:100%;height:44px;background:var(--bg);color:var(--txt);border:1px solid var(--line);border-radius:6px;padding:0 8px;font:inherit;font-size:14px}
+  .note{font-size:12px;color:var(--dim);margin-top:6px;line-height:1.5}
+  .note b{color:var(--txt)}
   label.chk{display:flex;align-items:center;gap:8px;font-size:13px;color:var(--dim);margin-top:10px}
   .hide{display:none!important}
   #numpad{display:none}
@@ -70,12 +73,31 @@
     <button id="btnScan">Rechercher</button>
   </div>
   <div id="found"></div>
+  <div class="lbl">Protocole</div>
+  <select id="proto">
+    <option value="auto">Automatique</option>
+    <option value="enc">Chiffré avec PIN (TV 2014-2015, séries H / J)</option>
+    <option value="ws">Standard (TV 2016 et plus)</option>
+  </select>
+  <div class="row c2" style="grid-template-columns:1fr 1fr">
+    <button class="small" id="btnPair">Appairer (PIN)</button>
+    <button class="small" id="btnDiag">Diagnostic ports</button>
+  </div>
+  <div id="diag" class="note"></div>
+  <div id="pair" class="hide">
+    <div class="lbl">Code PIN affiché sur la TV</div>
+    <input id="pin" inputmode="numeric" maxlength="4" placeholder="4 chiffres">
+    <div class="row c2" style="grid-template-columns:1fr 1fr">
+      <button id="btnPin">Valider</button>
+      <button id="btnPinAgain">Nouveau PIN</button>
+    </div>
+  </div>
   <label class="chk"><input type="checkbox" id="volKeys"> Boutons volume du téléphone = volume TV</label>
   <label class="chk"><input type="checkbox" id="autoCon" checked> Connexion automatique au démarrage</label>
 </section>
 
 <div class="row c4">
-  <button class="power" data-k="KEY_POWER">⏻</button>
+  <button class="power" data-k="KEY_POWER" aria-label="Power"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M12 3v8"/><path d="M6.3 6.8a8 8 0 1 0 11.4 0"/></svg></button>
   <button data-k="KEY_SOURCE">Source</button>
   <button data-k="KEY_HDMI">HDMI</button>
   <button data-k="KEY_MUTE">Muet</button>
@@ -152,22 +174,160 @@ function setStatus(t, state){
 }
 
 /* ---------- Connexion ---------- */
-function connect(ip){
-  ip = (ip || $('ip').value).trim();
-  if(!/^\d{1,3}(\.\d{1,3}){3}$/.test(ip)){ setStatus('Adresse IP invalide'); return; }
-  store.set('ip', ip); $('ip').value = ip;
-  setStatus('Connexion à ' + ip + '…', 'wait');
-  if(A) A.connect(ip, 'SamRemote 221');
+const APP_ID = '721b6fce-4ee6-48ba-8045-955a539edadb', USER_ID = '654321';
+let active = null;                     // 'enc' (2014-2015) ou 'ws' (2016+)
+let duid = null, encInit = false, initTimer = null;
+let ident = null; try{ ident = JSON.parse(store.get('ident') || 'null') }catch(e){}
+let deviceId = store.get('devid');
+if(!deviceId){ deviceId = 'sr221-' + Math.random().toString(16).slice(2, 10); store.set('devid', deviceId); }
+
+let httpSeq = 0; const httpCb = {};
+function http(method, url, body){
+  return new Promise(res => { const id = ++httpSeq; httpCb[id] = res; A.http(id, method, url, body || ''); });
 }
+window.onHttp = (id, code, body) => { const f = httpCb[id]; delete httpCb[id]; f && f({code, body}); };
+function probe(ip){ return new Promise(res => { window.onProbe = j => res(JSON.parse(j)); A.probe(ip); }); }
+
+let cryptoP = null;
+function loadCrypto(){
+  if(!cryptoP) cryptoP = new Promise((res, rej) => {
+    const s = document.createElement('script'); s.src = 'smartcrypto.js';
+    s.onload = () => res(window.SmartCrypto); s.onerror = () => rej(new Error('chiffrement indisponible'));
+    document.head.appendChild(s);
+  });
+  return cryptoP;
+}
+
+function showProbe(p){
+  const lab = {55000:'ancien (≤2013)', 7676:'UPnP', 8000:'chiffré (canal)', 8001:'standard', 8002:'standard TLS', 8080:'chiffré (appairage)', 9197:'DLNA'};
+  $('diag').innerHTML = Object.keys(p).map(k => (p[k] ? '<b>● ' : '○ ') + k + '</b> ' + (lab[k]||'') ).join('<br>');
+}
+
+function validIp(ip){ return /^\d{1,3}(\.\d{1,3}){3}$/.test(ip); }
+
+async function connect(ip){
+  ip = (ip || $('ip').value).trim();
+  if(!validIp(ip)){ setStatus('Adresse IP invalide'); return; }
+  store.set('ip', ip); $('ip').value = ip;
+  if(A) A.disconnect();
+  connected = false; authorised = false; duid = null;
+  let mode = $('proto').value;
+  if(mode === 'auto'){
+    if(ident && ident.ip === ip) mode = 'enc';
+    else {
+      setStatus('Détection du protocole de la TV…', 'wait');
+      const p = await probe(ip); showProbe(p);
+      mode = (p['8080'] && p['8000']) ? 'enc' : 'ws';
+    }
+  }
+  active = mode;
+  if(mode === 'ws'){ setStatus('Connexion à ' + ip + '…', 'wait'); A && A.connect(ip, 'SamRemote 221'); return; }
+  if(!ident || ident.ip !== ip){ startPairing(ip); return; }
+  encConnect(ip);
+}
+
+/* --- Appairage PIN (protocole SmartView 2, TV 2014-2015) --- */
+function pairUrl(ip, step){ return 'http://' + ip + ':8080/ws/pairing?step=' + step + '&app_id=' + APP_ID + '&device_id=' + deviceId; }
+
+async function startPairing(ip){
+  ip = ip || store.get('ip') || $('ip').value.trim();
+  if(!validIp(ip)){ setStatus('Saisissez d’abord l’IP de la TV'); return; }
+  store.set('ip', ip); active = 'enc';
+  $('setup').classList.remove('hide'); $('pair').classList.remove('hide'); $('pin').value = '';
+  setStatus('Demande du code PIN à la TV…', 'wait');
+  try{ await loadCrypto(); }catch(e){ setStatus(e.message); return; }
+  await http('POST', 'http://' + ip + ':8080/ws/apps/CloudPINPage', 'pin4');
+  const r = await http('GET', pairUrl(ip, 0) + '&type=1');
+  if(r.code < 0) setStatus('La TV ne répond pas sur le port 8080 : ' + r.body);
+  else { setStatus('Saisissez le code PIN affiché sur la TV', 'wait'); $('pin').focus(); }
+}
+
+function authData(r){
+  let j; try{ j = JSON.parse(r.body); }catch(e){ throw new Error('réponse TV inattendue (' + r.code + ') ' + String(r.body).slice(0, 80)); }
+  const ad = j.auth_data !== undefined ? j.auth_data : j.auth_Data;
+  return typeof ad === 'string' ? JSON.parse(ad) : ad;
+}
+
+async function confirmPin(){
+  const ip = store.get('ip'), pin = $('pin').value.trim();
+  if(!/^\d{4}$/.test(pin)){ setStatus('Le code PIN fait 4 chiffres'); return; }
+  try{
+    const C = await loadCrypto();
+    setStatus('Vérification du PIN…', 'wait');
+    const hello = C.generateServerHello(USER_ID, pin);
+    let r = await http('POST', pairUrl(ip, 1), JSON.stringify({auth_Data:{auth_type:'SPC', GeneratorServerHello:hello}}));
+    let ad = authData(r);
+    if(C.parseClientHello(ad.GeneratorClientHello) !== 0) throw new Error('PIN incorrect');
+    const ack = C.generateServerAcknowledge();
+    r = await http('POST', pairUrl(ip, 2), JSON.stringify({auth_Data:{auth_type:'SPC', request_id:ad.request_id, ServerAckMsg:ack}}));
+    ad = authData(r);
+    if(!C.parseClientAcknowledge(ad.ClientAckMsg)) throw new Error('acquittement refusé par la TV');
+    ident = {ip, sessionId: ad.session_id, aesKey: C.getKey()};
+    store.set('ident', JSON.stringify(ident));
+    await http('DELETE', 'http://' + ip + ':8080/ws/apps/CloudPINPage/run');
+    $('pair').classList.add('hide');
+    setStatus('Appairage réussi — connexion…', 'wait');
+    setTimeout(() => encConnect(ip), 1500);
+  }catch(e){
+    setStatus('Échec de l’appairage : ' + e.message + '. Touchez « Nouveau PIN ».');
+  }
+}
+
+/* --- Canal chiffré (socket.io sur le port 8000) --- */
+async function encConnect(ip){
+  try{ await loadCrypto(); }catch(e){ setStatus(e.message); return; }
+  active = 'enc'; duid = null; encInit = false;
+  setStatus('Connexion chiffrée à ' + ip + '…', 'wait');
+  await http('GET', 'http://' + ip + ':8000/common/1.0.0/service/startService?appID=com.samsung.companion');
+  const r = await http('GET', 'http://' + ip + ':8000/socket.io/1/?t=' + Date.now());
+  if(r.code !== 200){ setStatus('La TV ne répond pas sur le port 8000 (' + r.code + ')'); return; }
+  A.wsConnect(ip, 8000, '/socket.io/1/websocket/' + r.body.split(':')[0]);
+}
+function emit(name, payload){ return '5::/com.samsung.companion:' + JSON.stringify({name, args:[payload]}); }
+function enc(data){ return window.SmartCrypto.encryptData(ident.aesKey, ident.sessionId, data); }
+function encHello(){
+  if(encInit) return; encInit = true; clearTimeout(initTimer);
+  A.send('1::/com.samsung.companion');
+  A.send(emit('registerPush', enc({eventType:'EMP', plugin:'SecondTV'})));
+  A.send(emit('registerPush', enc({eventType:'EMP', plugin:'RemoteControl'})));
+  A.send(emit('callCommon', enc({method:'POST', body:{plugin:'NNavi', api:'GetDUID', version:'1.000'}})));
+}
+function encMessage(d){
+  if(d === '1::'){ encHello(); return; }
+  if(d.startsWith('2::')){ A.send('2::'); return; }
+  const pre = '5::/com.samsung.companion:';
+  if(!d.startsWith(pre)) return;
+  let ev; try{ ev = JSON.parse(d.slice(pre.length)); }catch(e){ return; }
+  if(ev.name !== 'receiveCommon') return;
+  let a = ev.args; if(Array.isArray(a)) a = a[0]; if(typeof a !== 'string') a = JSON.stringify(a);
+  try{
+    const dec = JSON.parse(window.SmartCrypto.decryptData(ident.aesKey, a));
+    if(dec.api === 'GetDUID'){
+      duid = dec.result; connected = true; authorised = true;
+      setStatus('Connecté à ' + ident.ip + ' (chiffré)', 'on');
+      $('setup').classList.add('hide');
+    }
+  }catch(e){
+    setStatus('Clé refusée par la TV : refaites l’appairage (Réglages > Appairer)');
+  }
+}
+
 window.onWsOpen = () => {
+  if(active === 'enc'){
+    connected = false;
+    setStatus('Canal ouvert, attente de la TV…', 'wait');
+    initTimer = setTimeout(encHello, 1200);   // si la TV n'envoie pas « 1:: »
+    return;
+  }
   connected = true;
   setStatus('Connecté — acceptez la demande « Autoriser » sur la TV si elle apparaît', 'wait');
 };
 window.onWsMessage = (txt) => {
+  if(active === 'enc'){ encMessage(txt); return; }
   let m; try{ m = JSON.parse(txt) }catch(e){ return }
   if(m.event === 'ms.channel.connect'){
     authorised = true;
-    setStatus('Connecté à ' + store.get('ip'), 'on');
+    setStatus('Connecté à ' + store.get('ip') + ' (standard)', 'on');
     $('setup').classList.add('hide');
   } else if(m.event === 'ms.channel.unauthorized'){
     authorised = false;
@@ -177,12 +337,18 @@ window.onWsMessage = (txt) => {
   }
 };
 window.onWsClose = (reason) => {
-  connected = false; authorised = false;
+  connected = false; authorised = false; duid = null; clearTimeout(initTimer);
   setStatus('Déconnecté : ' + reason);
 };
 
 /* ---------- Envoi des touches ---------- */
 function sendKey(k, cmd){
+  if(active === 'enc'){
+    if(!duid){ setStatus('Pas connecté — ouvrez Réglages'); return; }
+    A.send(emit('callCommon', enc({method:'POST', body:{plugin:'RemoteControl', version:'1.000', api:'SendRemoteKey',
+      param1:duid, param2:'Click', param3:k, param4:'false'}})));
+    return;
+  }
   if(!connected){ setStatus('Pas connecté — ouvrez Réglages'); return; }
   const msg = {method:'ms.remote.control',
     params:{Cmd:cmd||'Click', DataOfCmd:k, Option:'false', TypeOfRemote:'SendRemoteKey'}};
@@ -241,6 +407,15 @@ $('btnNum').onclick = () => {
 /* ---------- Réglages / recherche ---------- */
 $('btnSetup').onclick = () => $('setup').classList.toggle('hide');
 $('btnConnect').onclick = () => connect();
+$('proto').value = store.get('proto') || 'auto';
+$('proto').onchange = e => store.set('proto', e.target.value);
+$('btnPair').onclick = () => { ident = null; store.set('ident', 'null'); startPairing(); };
+$('btnPin').onclick = confirmPin;
+$('btnPinAgain').onclick = () => startPairing();
+$('btnDiag').onclick = async () => {
+  const ip = $('ip').value.trim(); if(!validIp(ip)){ setStatus('Saisissez l’IP de la TV'); return; }
+  $('diag').textContent = 'Test des ports…'; showProbe(await probe(ip));
+};
 $('btnScan').onclick = () => {
   $('found').innerHTML = '';
   setStatus('Recherche des TV Samsung sur le Wi-Fi…', 'wait');

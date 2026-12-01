@@ -27,7 +27,7 @@ class TvSocket {
 
     private final String host;
     private final int port;
-    private final String appName;
+    private final String path;
     private final Listener listener;
     private final SecureRandom rnd = new SecureRandom();
     private final LinkedBlockingQueue<byte[]> outQueue = new LinkedBlockingQueue<>();
@@ -36,10 +36,11 @@ class TvSocket {
     private volatile boolean open;
     private volatile boolean closed;
 
-    TvSocket(String host, int port, String appName, Listener listener) {
+    /** @param path chemin HTTP de la requête d'upgrade (ex. /api/v2/channels/... ou /socket.io/1/websocket/xxx) */
+    TvSocket(String host, int port, String path, Listener listener) {
         this.host = host;
         this.port = port;
-        this.appName = appName;
+        this.path = path;
         this.listener = listener;
     }
 
@@ -70,11 +71,9 @@ class TvSocket {
             InputStream rawIn = sock.getInputStream();
             OutputStream out = sock.getOutputStream();
 
-            String name = Base64.encodeToString(appName.getBytes(StandardCharsets.UTF_8), Base64.NO_WRAP);
             byte[] keyBytes = new byte[16];
             rnd.nextBytes(keyBytes);
             String key = Base64.encodeToString(keyBytes, Base64.NO_WRAP);
-            String path = "/api/v2/channels/samsung.remote.control?name=" + name;
             String req = "GET " + path + " HTTP/1.1\r\n"
                     + "Host: " + host + ":" + port + "\r\n"
                     + "Upgrade: websocket\r\n"
