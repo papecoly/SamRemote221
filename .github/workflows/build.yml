@@ -28,8 +28,8 @@ jobs:
       - name: Publier l'APK en Release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v1.5.${{ github.run_number }}
-          name: SamRemote 221 v1.5.${{ github.run_number }}
+          tag_name: v1.6.${{ github.run_number }}
+          name: SamRemote 221 v1.6.${{ github.run_number }}
           files: app/build/outputs/apk/release/app-release.apk
 
   windows:
@@ -53,8 +53,8 @@ jobs:
       - name: Publier le .exe dans la Release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v1.5.${{ github.run_number }}
-          name: SamRemote 221 v1.5.${{ github.run_number }}
+          tag_name: v1.6.${{ github.run_number }}
+          name: SamRemote 221 v1.6.${{ github.run_number }}
           files: |
             dist/SamRemote221.exe
             dist/SamRemote221-PC.zip

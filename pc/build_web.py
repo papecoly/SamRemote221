@@ -11,7 +11,7 @@ h = open(p, encoding="utf-8").read()
 css = """
   /* --- version PC --- */
   #btnVoice,#btnAir,#air,label.chk:has(#volKeys){display:none!important}
-  .duo{grid-template-columns:1fr!important}
+  .duo{grid-template-columns:repeat(2,1fr)!important}
   body{padding-top:16px}
   .kbhelp{font-size:11px;color:var(--dim);text-align:center;line-height:1.6;margin-top:6px}
 """

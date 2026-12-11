@@ -61,7 +61,14 @@
   .note b{color:var(--txt)}
   footer{text-align:center;font-size:11px;color:var(--dim);letter-spacing:.4px;padding-top:4px}
   footer b{color:var(--txt);font-weight:700}
-  .duo{display:grid;grid-template-columns:repeat(3,1fr);gap:14px;margin-bottom:24px}
+  .duo{display:grid;grid-template-columns:repeat(2,1fr);gap:14px;margin-bottom:24px}
+  #tp{margin-bottom:24px}
+  #tpArea{position:relative;width:100%;height:260px;border-radius:24px;touch-action:none;display:flex;align-items:center;justify-content:center;
+          text-align:center;font-size:13px;color:var(--dim);line-height:1.6;cursor:crosshair}
+  #tpArea.on{color:var(--acc)}
+  #tpDot{position:absolute;width:14px;height:14px;margin:-7px 0 0 -7px;border-radius:50%;background:var(--acc);opacity:0;transition:opacity .15s;pointer-events:none}
+  .four{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin-top:12px}
+  .four .nk{height:44px;border-radius:14px;font-size:12px;font-weight:600}
   .duo .voice{font-size:14px;gap:8px}
   #air{margin-bottom:24px}
   #airPad{width:100%;height:210px;border-radius:24px;flex-direction:column;gap:10px;font-size:13px;color:var(--dim);text-align:center;line-height:1.5}
@@ -140,7 +147,29 @@
   <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="7" y="3" width="10" height="18" rx="5"/><path d="M12 3v6"/></svg>
   Air
 </button>
+<button class="nk voice" id="btnTp" aria-label="Pavé tactile souris">
+  <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="M3 15h18M12 15v5"/></svg>
+  Pavé souris
+</button>
 </div>
+
+<section id="tp" class="panel inset hide">
+  <div class="nk inset" id="tpArea"><span id="tpHint">Glissez pour déplacer le pointeur<br>Toucher = clic · appui long = Retour</span><span id="tpDot"></span></div>
+  <div class="four">
+    <button class="nk" id="tpClick">Clic</button>
+    <button class="nk" data-k="KEY_RETURN">Retour</button>
+    <button class="nk" data-k="KEY_ENTER">OK</button>
+    <button class="nk" id="tpClose">Fermer</button>
+  </div>
+  <div class="lbl">Mode du pavé</div>
+  <select id="tpMode">
+    <option value="ptr">Souris (pointeur)</option>
+    <option value="nav">Flèches (glisser = flèche, toucher = OK)</option>
+  </select>
+  <div class="lbl">Vitesse du pointeur</div>
+  <input type="range" id="tpSens" min="1" max="10" step="1" value="5">
+  <div class="note">Le pointeur apparaît dans les applis qui le gèrent (Internet, Smart Hub). Si rien ne bouge, passez en mode Flèches et envoyez-moi le journal.</div>
+</section>
 
 <section id="air" class="panel inset hide">
   <button class="nk" id="airPad" aria-label="Zone air souris">
@@ -159,11 +188,12 @@
 
 <section id="kbd" class="panel inset hide">
   <div class="lbl">Texte à envoyer à la TV</div>
+  <label class="chk" style="margin:0 0 10px"><input type="checkbox" id="kbdLive" checked> Saisie directe (chaque frappe est envoyée)</label>
   <textarea id="kbdText" placeholder="Placez d’abord le curseur dans un champ de recherche sur la TV (YouTube, Internet…), puis écrivez ici"></textarea>
   <div class="three">
     <button class="nk" id="kbdSend">Envoyer</button>
+    <button class="nk" id="kbdClear">Effacer</button>
     <button class="nk" id="kbdEnter">Entrée</button>
-    <button class="nk" id="kbdClose">Fermer</button>
   </div>
   <div class="lbl">Méthode d’envoi (expérimental)</div>
   <select id="kbdMethod">
@@ -171,6 +201,7 @@
     <option value="b64">2 · Texte encodé (Base64)</option>
     <option value="b64end">3 · Base64 + fin de saisie</option>
   </select>
+  <div class="three" style="grid-template-columns:1fr"><button class="nk" id="kbdClose">Fermer</button></div>
   <div class="note">Si le texte n’apparaît pas, essayez la méthode suivante. Le journal dans Réglages montre la réponse de la TV.</div>
 </section>
 
@@ -243,7 +274,7 @@
   <button class="nk" data-k="KEY_FF" aria-label="Avance rapide"><svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor"><path d="M4 7v10l7-5zM13 7v10l7-5z"/></svg></button>
 </div>
 
-<footer>Conçu par <b>Pape COLY</b> · SamRemote 221 v1.5</footer>
+<footer>Conçu par <b>Pape COLY</b> · SamRemote 221 v1.6</footer>
 
 <script>
 const A = window.Android || null;          // pont natif
@@ -643,8 +674,8 @@ function encCall(body){
   A.send(emit('callCommon', enc({method:'POST', body})));
   return true;
 }
-function sendText(text){
-  if(!text) return;
+function sendText(text, live){
+  if(!text && !live) return;
   const m = $('kbdMethod').value;
   if(active === 'enc'){
     const base = {plugin:'RemoteControl', version:'1.000', param1:duid};
@@ -658,7 +689,7 @@ function sendText(text){
     A.send(JSON.stringify({method:'ms.remote.control', params:p}));
     if(m === 'b64end') setTimeout(() => A.send(JSON.stringify({method:'ms.remote.control', params:{TypeOfRemote:'SendInputEnd'}})), 300);
   }
-  setStatus('Texte envoyé : « ' + text.slice(0, 40) + ' »', isReady() ? 'on' : '');
+  if(!live) setStatus('Texte envoyé : « ' + text.slice(0, 40) + ' »', isReady() ? 'on' : '');
 }
 $('btnKbd').onclick = () => { haptic(); $('kbd').classList.toggle('hide'); if(!$('kbd').classList.contains('hide')) $('kbdText').focus(); };
 $('kbdSend').onclick = () => { haptic(); sendText($('kbdText').value); };
@@ -668,6 +699,84 @@ $('kbdMethod').value = store.get('kmethod') || 'raw';
 $('kbdMethod').onchange = e => store.set('kmethod', e.target.value);
 $('btnLogCopy').onclick = () => { if(A && A.copy){ A.copy(LOG.join('\n')); setStatus('Journal copié — collez-le dans le chat'); } };
 $('btnLogClear').onclick = () => { LOG.length = 0; $('log').textContent = ''; };
+
+/* ---------- Saisie directe ---------- */
+let liveTimer = null, lastSent = '';
+function liveOn(){ return $('kbdLive').checked; }
+$('kbdLive').checked = store.get('kbdLive') !== '0';
+$('kbdLive').onchange = e => { store.set('kbdLive', e.target.checked ? '1' : '0'); $('kbdSend').style.display = e.target.checked ? 'none' : ''; };
+$('kbdSend').style.display = liveOn() ? 'none' : '';
+$('kbdText').addEventListener('input', () => {
+  if(!liveOn()) return;
+  clearTimeout(liveTimer);
+  liveTimer = setTimeout(() => {
+    const v = $('kbdText').value;
+    if(v === lastSent) return;
+    lastSent = v; sendText(v, true);
+    setStatus('Saisie : « ' + v.slice(-40) + ' »', isReady() ? 'on' : '');
+  }, 280);
+});
+$('kbdText').addEventListener('keydown', e => {
+  if(e.key === 'Enter' && !e.shiftKey){
+    e.preventDefault();
+    if(!liveOn()) sendText($('kbdText').value);
+    setTimeout(() => sendKey('KEY_ENTER'), liveOn() ? 350 : 300);
+  }
+});
+$('kbdClear').onclick = () => { haptic(); $('kbdText').value = ''; lastSent = ''; if(liveOn()) sendText('', true); $('kbdText').focus(); };
+
+/* ---------- Pavé tactile souris ---------- */
+(() => {
+  const area = $('tpArea'), dot = $('tpDot');
+  let down = false, sx = 0, sy = 0, lx = 0, ly = 0, t0 = 0, dist = 0, acc = {x:0, y:0}, nav = {x:0, y:0}, lpTimer = null, lastSend = 0;
+  const mode = () => $('tpMode').value, sens = () => parseInt($('tpSens').value, 10) || 5;
+  function click(){ haptic(); if(mode() === 'nav') sendKey('KEY_ENTER'); else ptrSend('LeftClick'); }
+  function flush(force){
+    const now = Date.now();
+    if(!force && now - lastSend < 45) return;
+    if(Math.abs(acc.x) < 1 && Math.abs(acc.y) < 1) return;
+    ptrSend('Move', Math.round(acc.x), Math.round(acc.y)); acc = {x:0, y:0}; lastSend = now;
+  }
+  area.addEventListener('pointerdown', e => {
+    e.preventDefault(); area.setPointerCapture(e.pointerId);
+    down = true; sx = lx = e.clientX; sy = ly = e.clientY; t0 = Date.now(); dist = 0; acc = {x:0, y:0}; nav = {x:0, y:0};
+    area.classList.add('on');
+    const r = area.getBoundingClientRect(); dot.style.left = (e.clientX - r.left) + 'px'; dot.style.top = (e.clientY - r.top) + 'px'; dot.style.opacity = '1';
+    lpTimer = setTimeout(() => { if(down && dist < 8){ haptic(); sendKey('KEY_RETURN'); dist = 999; } }, 650);
+  });
+  area.addEventListener('pointermove', e => {
+    if(!down) return;
+    const dx = e.clientX - lx, dy = e.clientY - ly; lx = e.clientX; ly = e.clientY;
+    dist += Math.abs(dx) + Math.abs(dy);
+    const r = area.getBoundingClientRect(); dot.style.left = (e.clientX - r.left) + 'px'; dot.style.top = (e.clientY - r.top) + 'px';
+    if(dist > 8) clearTimeout(lpTimer);
+    if(mode() === 'nav'){
+      nav.x += dx; nav.y += dy;
+      const th = 70 - sens() * 5;
+      if(Math.abs(nav.x) >= th && Math.abs(nav.x) >= Math.abs(nav.y)){ sendKey(nav.x > 0 ? 'KEY_RIGHT' : 'KEY_LEFT'); haptic(); nav = {x:0, y:0}; }
+      else if(Math.abs(nav.y) >= th){ sendKey(nav.y > 0 ? 'KEY_DOWN' : 'KEY_UP'); haptic(); nav = {x:0, y:0}; }
+    } else {
+      const k = 0.5 + sens() * 0.35;        // gain : 0,85× à 4×
+      acc.x += dx * k; acc.y += dy * k; flush(false);
+    }
+  });
+  function end(){
+    if(!down) return;
+    down = false; clearTimeout(lpTimer); area.classList.remove('on'); dot.style.opacity = '0';
+    if(mode() === 'ptr') flush(true);
+    if(dist < 8 && Date.now() - t0 < 350) click();
+  }
+  area.addEventListener('pointerup', end);
+  area.addEventListener('pointercancel', end);
+  area.addEventListener('wheel', e => { e.preventDefault(); sendKey(e.deltaY > 0 ? 'KEY_DOWN' : 'KEY_UP'); }, {passive:false});
+  $('tpClick').onclick = click;
+  $('btnTp').onclick = () => { haptic(); $('tp').classList.toggle('hide'); };
+  $('tpClose').onclick = () => $('tp').classList.add('hide');
+  $('tpMode').value = store.get('tpMode') || 'ptr';
+  $('tpMode').onchange = e => store.set('tpMode', e.target.value);
+  $('tpSens').value = store.get('tpSens') || '5';
+  $('tpSens').oninput = e => store.set('tpSens', e.target.value);
+})();
 
 $('btnNum').onclick = () => { $('numpad').classList.toggle('hide'); };
 
