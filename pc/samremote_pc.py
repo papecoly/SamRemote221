@@ -139,15 +139,32 @@ class Api:
         except Exception:
             return False
 
-    def localIp(self):
+    @staticmethod
+    def local_ips():
+        """Toutes les adresses IPv4 privées du PC (Wi-Fi, Ethernet, VPN…), 192.168.x en premier."""
+        ips = set()
         try:
-            s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
-            s.connect(("10.255.255.255", 1))
-            ip = s.getsockname()[0]
-            s.close()
-            return ip
+            for info in socket.getaddrinfo(socket.gethostname(), None, socket.AF_INET):
+                ips.add(info[4][0])
         except Exception:
-            return ""
+            pass
+        for target in ("192.168.1.1", "10.255.255.255"):
+            try:
+                s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+                s.connect((target, 1))
+                ips.add(s.getsockname()[0])
+                s.close()
+            except Exception:
+                pass
+        def private(ip):
+            a, b = [int(x) for x in ip.split(".")[:2]]
+            return a == 10 or (a == 172 and 16 <= b <= 31) or (a == 192 and b == 168)
+        good = [ip for ip in ips if private(ip)]
+        return sorted(good, key=lambda ip: (not ip.startswith("192.168."), ip))
+
+    def localIp(self):
+        ips = self.local_ips()
+        return ips[0] if ips else ""
 
     def probe(self, ip):
         def run():
@@ -159,16 +176,21 @@ class Api:
 
     def scan(self):
         def run():
-            me = self.localIp()
-            if not me:
+            mine = self.local_ips()
+            if not mine:
                 self._js("window.onScanDone&&onScanDone(0)")
                 return
-            base = me.rsplit(".", 1)[0] + "."
+            self._js("window.setStatus&&setStatus(%s,'wait')" % json.dumps(
+                "Recherche sur " + ", ".join(ip.rsplit(".", 1)[0] + ".x" for ip in mine) + "…"))
+            targets = []
+            for me in mine:
+                base = me.rsplit(".", 1)[0] + "."
+                targets += [base + str(i) for i in range(1, 255) if base + str(i) not in mine]
+            targets = list(dict.fromkeys(targets))
             found = []
 
-            def check(i):
-                ip = base + str(i)
-                if ip == me or not self._port_open(ip, 8001, 0.45):
+            def check(ip):
+                if not (self._port_open(ip, 8001, 0.5) or self._port_open(ip, 8080, 0.5)):
                     return
                 info = ""
                 for path in ("/api/v2/", "/ms/1.0/"):
@@ -181,8 +203,8 @@ class Api:
                 found.append(ip)
                 self._js("window.onScanResult&&onScanResult(%s,%s)" % (json.dumps(ip), json.dumps(info)))
 
-            with ThreadPoolExecutor(64) as ex:
-                list(ex.map(check, range(1, 255)))
+            with ThreadPoolExecutor(96) as ex:
+                list(ex.map(check, targets))
             self._js("window.onScanDone&&onScanDone(%d)" % len(found))
         threading.Thread(target=run, daemon=True).start()
 
