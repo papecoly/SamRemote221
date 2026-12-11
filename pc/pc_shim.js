@@ -6,11 +6,18 @@
     if (ready && window.pywebview && window.pywebview.api) return window.pywebview.api[name].apply(null, args);
     queue.push([name, args]);
   }
-  window.addEventListener('pywebviewready', function () {
+  function goReady() {
+    if (ready || !(window.pywebview && window.pywebview.api && window.pywebview.api.connect)) return;
     ready = true;
     var q = queue; queue = [];
     q.forEach(function (c) { window.pywebview.api[c[0]].apply(null, c[1]); });
-  });
+    window.log && log('Moteur PC prêt');
+  }
+  window.addEventListener('pywebviewready', goReady);
+  var poll = setInterval(function () { goReady(); if (ready) clearInterval(poll); }, 200);
+  setTimeout(function () {
+    if (!ready && window.setStatus) setStatus('Moteur PC non démarré : fermez et relancez SamRemote221.exe');
+  }, 6000);
   window.Android = {
     connect: function (ip, n) { call('connect', [ip, n]); },
     wsConnect: function (ip, port, path) { call('wsConnect', [ip, port, path]); },

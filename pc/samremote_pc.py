@@ -40,22 +40,22 @@ class Api:
     """Méthodes appelées depuis JavaScript : window.pywebview.api.<nom>(...)"""
 
     def __init__(self):
-        self.window = None
-        self.ws = None
-        self.ws_lock = threading.Lock()
+        self._window = None
+        self._ws = None
+        self._ws_lock = threading.Lock()
 
     # ---------- utilitaires ----------
     def _js(self, code):
-        if self.window:
+        if self._window:
             try:
-                self.window.evaluate_js(code)
+                self._window.evaluate_js(code)
             except Exception:
                 pass
 
     # ---------- WebSocket ----------
     def connect(self, ip, app_name):
         name = base64.b64encode(app_name.encode("utf-8")).decode("ascii")
-        self.wsConnect(ip, 8001, "/api/v2/channels/samsung.remote.control?name=" + name)
+        self._wsConnect(ip, 8001, "/api/v2/channels/samsung.remote.control?name=" + name)
 
     def wsConnect(self, ip, port, path):
         self.disconnect()
@@ -83,14 +83,14 @@ class Api:
         app = websocket.WebSocketApp(url, on_open=on_open, on_message=on_message,
                                      on_close=on_close, on_error=on_error)
         app._samremote_state = state
-        with self.ws_lock:
-            self.ws = app
+        with self._ws_lock:
+            self._ws = app
         threading.Thread(target=lambda: app.run_forever(origin="http://" + ip, ping_interval=0),
                          daemon=True).start()
 
     def disconnect(self):
-        with self.ws_lock:
-            ws, self.ws = self.ws, None
+        with self._ws_lock:
+            ws, self._ws = self._ws, None
         if ws:
             ws._samremote_state["closed_by_us"] = True
             try:
@@ -100,8 +100,8 @@ class Api:
         self._js("window.__wsOpen=false")
 
     def send(self, text):
-        with self.ws_lock:
-            ws = self.ws
+        with self._ws_lock:
+            ws = self._ws
         if ws and ws.sock and ws.sock.connected:
             try:
                 ws.send(text)
@@ -140,7 +140,7 @@ class Api:
             return False
 
     @staticmethod
-    def local_ips():
+    def _local_ips():
         """Toutes les adresses IPv4 privées du PC (Wi-Fi, Ethernet, VPN…), 192.168.x en premier."""
         ips = set()
         try:
@@ -163,7 +163,7 @@ class Api:
         return sorted(good, key=lambda ip: (not ip.startswith("192.168."), ip))
 
     def localIp(self):
-        ips = self.local_ips()
+        ips = self._local_ips()
         return ips[0] if ips else ""
 
     def probe(self, ip):
@@ -176,7 +176,7 @@ class Api:
 
     def scan(self):
         def run():
-            mine = self.local_ips()
+            mine = self._local_ips()
             if not mine:
                 self._js("window.onScanDone&&onScanDone(0)")
                 return
@@ -209,6 +209,9 @@ class Api:
         threading.Thread(target=run, daemon=True).start()
 
     # ---------- divers ----------
+    def ping(self):
+        return "ok"
+
     def copy(self, text):
         try:
             subprocess.run("clip", input=text.encode("utf-16le"), check=False, shell=True)
@@ -221,7 +224,7 @@ def main():
     window = webview.create_window(
         APP_TITLE, resource("web", "index.html"), js_api=api,
         width=460, height=940, min_size=(380, 600), background_color="#E4E8EF")
-    api.window = window
+    api._window = window
     webview.start(private_mode=False, storage_path=storage_dir(), http_server=True, http_port=HTTP_PORT)
 
 
