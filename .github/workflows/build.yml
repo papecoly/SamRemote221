@@ -48,9 +48,13 @@ jobs:
         run: python -c "import sys; sys.path.insert(0,'pc'); import samremote_pc; print('ok')"
       - name: Compiler l'exécutable Windows
         run: pyinstaller --noconfirm --onefile --windowed --name SamRemote221 --icon pc/icon.ico --add-data "pc/web;web" pc/samremote_pc.py
+      - name: Emballer en ZIP (les navigateurs bloquent souvent les .exe)
+        run: Compress-Archive -Path dist/SamRemote221.exe -DestinationPath dist/SamRemote221-PC.zip
       - name: Publier le .exe dans la Release
         uses: softprops/action-gh-release@v2
         with:
           tag_name: v1.5.${{ github.run_number }}
           name: SamRemote 221 v1.5.${{ github.run_number }}
-          files: dist/SamRemote221.exe
+          files: |
+            dist/SamRemote221.exe
+            dist/SamRemote221-PC.zip
