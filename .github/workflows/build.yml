@@ -1,4 +1,4 @@
-name: Build APK
+name: Build APK + PC
 
 on:
   push:
@@ -28,6 +28,29 @@ jobs:
       - name: Publier l'APK en Release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v1.4.${{ github.run_number }}
-          name: SamRemote 221 v1.4.${{ github.run_number }}
+          tag_name: v1.5.${{ github.run_number }}
+          name: SamRemote 221 v1.5.${{ github.run_number }}
           files: app/build/outputs/apk/release/app-release.apk
+
+  windows:
+    needs: build
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Dépendances
+        run: pip install "pywebview>=5.1,<6" "websocket-client>=1.7" pyinstaller
+      - name: Préparer l'interface (copie depuis l'appli Android)
+        run: python pc/build_web.py
+      - name: Vérifier le moteur
+        run: python -c "import sys; sys.path.insert(0,'pc'); import samremote_pc; print('ok')"
+      - name: Compiler l'exécutable Windows
+        run: pyinstaller --noconfirm --onefile --windowed --name SamRemote221 --icon pc/icon.ico --add-data "pc/web;web" pc/samremote_pc.py
+      - name: Publier le .exe dans la Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v1.5.${{ github.run_number }}
+          name: SamRemote 221 v1.5.${{ github.run_number }}
+          files: dist/SamRemote221.exe
