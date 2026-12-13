@@ -54,7 +54,7 @@
       background:var(--bg);color:var(--txt);font:inherit;font-size:15px;box-shadow:inset 3px 3px 7px var(--dk),inset -3px -3px 7px var(--lt);outline:none}
   .two{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:12px}
   .two .nk{height:44px;border-radius:14px;font-size:13px;font-weight:600}
-  #found .nk{width:100%;height:auto;padding:10px 12px;margin-top:10px;border-radius:14px;text-align:left;display:block;font-size:13px}
+  #castFound .nk,#found .nk{width:100%;height:auto;padding:10px 12px;margin-top:10px;border-radius:14px;text-align:left;display:block;font-size:13px}
   label.chk{display:flex;align-items:center;gap:10px;font-size:13px;color:var(--dim);margin-top:12px}
   label.chk input{width:20px;height:20px;accent-color:var(--acc)}
   .note{font-size:12px;color:var(--dim);margin-top:8px;line-height:1.55}
@@ -113,6 +113,11 @@
   <input id="ip" inputmode="decimal" placeholder="ex. 192.168.1.13">
   <div class="two"><button class="nk" id="btnConnect">Connecter</button><button class="nk" id="btnScan">Rechercher</button></div>
   <div id="found"></div>
+  <div class="lbl">Allumage via Chromecast (HDMI-CEC)</div>
+  <input id="castIp" inputmode="decimal" placeholder="IP du Chromecast (ex. 192.168.1.20)">
+  <div class="two"><button class="nk" id="btnCastScan">Rechercher</button><button class="nk" id="btnCastTest">Tester l’allumage</button></div>
+  <div id="castFound"></div>
+  <div class="note">TV : Menu › Système › <b>Anynet+ (HDMI-CEC)</b> activé. Chromecast alimenté sur une prise murale (pas sur l’USB de la TV), HDMI-CEC activé dans Google Home.</div>
   <div class="lbl">Thème</div>
   <select id="theme">
     <option value="auto">Automatique (suit le système)</option>
@@ -290,7 +295,7 @@
   <button class="nk" data-k="KEY_FF" aria-label="Avance rapide"><svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor"><path d="M4 7v10l7-5zM13 7v10l7-5z"/></svg></button>
 </div>
 
-<footer>Conçu par <b>Pape COLY</b> · SamRemote 221 v1.8</footer>
+<footer>Conçu par <b>Pape COLY</b> · SamRemote 221 v1.9</footer>
 
 <script>
 const A = window.Android || null;          // pont natif
@@ -528,6 +533,29 @@ window.onWsClose = (reason) => {
   if(ident || was || active === 'ws') scheduleReconnect();
 };
 
+/* ---------- Allumage de la TV via Chromecast (HDMI-CEC) ---------- */
+let waking = false;
+function wakeTv(){
+  const cc = store.get('castIp');
+  if(!cc){ setStatus('TV éteinte : configurez un Chromecast dans Réglages pour l’allumer', ''); $('setup').classList.remove('hide'); return; }
+  if(waking) return;
+  waking = true;
+  setStatus('Allumage de la TV via le Chromecast…', 'wait');
+  A && A.castWake ? A.castWake(cc) : setStatus('Fonction indisponible');
+}
+window.onCastWake = (err) => {
+  if(err){ waking = false; setStatus(err, ''); return; }
+  setStatus('La TV s’allume… connexion dans quelques secondes', 'wait');
+  setTimeout(() => { waking = false; retry = 0; encFails = 0; const ip = store.get('ip'); if(ip) connect(ip); }, 9000);
+};
+window.onCastFound = (ip, name) => {
+  const b = document.createElement('button');
+  b.className = 'nk'; b.innerHTML = '<b>' + name + '</b><br>' + ip;
+  b.onclick = () => { $('castIp').value = ip; store.set('castIp', ip); $('castFound').innerHTML = ''; setStatus('Chromecast enregistré : ' + name, isReady() ? 'on' : ''); };
+  $('castFound').appendChild(b);
+};
+window.onCastScanDone = (n) => setStatus(n ? n + ' Chromecast trouvé(s) — touchez pour choisir' : 'Aucun Chromecast trouvé sur le réseau', isReady() ? 'on' : '');
+
 /* ---------- Envoi des touches ---------- */
 function queueKey(k){
   const ip = store.get('ip');
@@ -536,6 +564,7 @@ function queueKey(k){
   if(!connecting){ setStatus('Reconnexion…', 'wait'); retry = 0; connect(ip); }
 }
 function sendKey(k, cmd){
+  if(k === 'KEY_POWER' && !isReady()){ wakeTv(); return; }
   if(active === 'enc'){
     if(!duid){ queueKey(k); return; }
     A.send(emit('callCommon', enc({method:'POST', body:{plugin:'RemoteControl', version:'1.000', api:'SendRemoteKey',
@@ -662,6 +691,7 @@ function parseVoice(text){
     else if(t('(monte|augmente|hausse|plus fort)') && !t('chaine')) out.push(...rep('KEY_VOLUP', n || 3));
     else if(t('(baisse|diminue|moins fort)') && !t('chaine')) out.push(...rep('KEY_VOLDOWN', n || 3));
     else if(t('(coupe|muet|silence|mute|remets le son|reactive le son)')) out.push({key:'KEY_MUTE'});
+    else if(t('(allume|allumer|demarre|reveille)')) out.push({wake:true});
     else if(t('(eteins|eteindre|arrete la tele|power)')) out.push({key:'KEY_POWER'});
     else if(t('chaine')){
       if(t('(suivante|plus|monte)')) out.push(...rep('KEY_CHUP', 1));
@@ -694,7 +724,7 @@ window.onVoice = (text) => {
   const acts = parseVoice(text);
   if(!acts.length){ setStatus('« ' + text + ' » : commande non reconnue', isReady() ? 'on' : ''); return; }
   setStatus('« ' + text + ' »', isReady() ? 'on' : 'wait');
-  acts.forEach((a, i) => setTimeout(() => a.app ? launchApp(a.app) : sendKey(a.key), i * 260));
+  acts.forEach((a, i) => setTimeout(() => a.wake ? (isReady() ? setStatus('La TV est déjà allumée', 'on') : wakeTv()) : a.app ? launchApp(a.app) : sendKey(a.key), i * 260));
 };
 window.onVoiceError = (m) => setStatus(m);
 $('btnVoice').onclick = () => { haptic(); A ? A.voice() : setStatus('Disponible dans l’appli Android'); };
@@ -816,6 +846,13 @@ $('btnNum').onclick = () => { $('numpad').classList.toggle('hide'); };
 /* ---------- Réglages / recherche ---------- */
 $('btnSetup').onclick = () => { haptic(); $('setup').classList.toggle('hide'); };
 $('btnConnect').onclick = () => connect();
+$('castIp').value = store.get('castIp') || '';
+$('castIp').onchange = e => store.set('castIp', e.target.value.trim());
+$('btnCastScan').onclick = () => { $('castFound').innerHTML = ''; setStatus('Recherche des Chromecast…', 'wait'); A && A.castScan && A.castScan(); };
+$('btnCastTest').onclick = () => {
+  const ip = $('castIp').value.trim(); if(!validIp(ip)){ setStatus('Saisissez l’IP du Chromecast'); return; }
+  store.set('castIp', ip); waking = false; wakeTv();
+};
 $('proto').value = store.get('proto') || 'auto';
 $('proto').onchange = e => store.set('proto', e.target.value);
 $('btnPair').onclick = () => { ident = null; store.set('ident', 'null'); startPairing(); };

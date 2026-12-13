@@ -27,6 +27,8 @@
     probe: function (ip) { call('probe', [ip]); },
     scan: function () { call('scan', []); },
     copy: function (t) { call('copy', [t]); },
+    castWake: function (ip) { call('castWake', [ip]); },
+    castScan: function () { call('castScan', []); },
     isOpen: function () { return !!window.__wsOpen; },
     localIp: function () { return ''; },
     haptic: function () {},

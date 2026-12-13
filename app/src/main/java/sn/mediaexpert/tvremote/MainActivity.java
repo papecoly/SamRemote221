@@ -287,6 +287,42 @@ public class MainActivity extends Activity implements TvSocket.Listener, android
             runOnUiThread(() -> applyBars(dark));
         }
 
+        /** Allume la TV via le Chromecast (HDMI-CEC). Résultat : window.onCastWake(erreur ou ''). */
+        @JavascriptInterface
+        public void castWake(final String ip) {
+            new Thread(() -> {
+                String err = CastWaker.wake(ip, true, line -> js("window.log && log(" + JSONObject.quote(line) + ")"));
+                js("window.onCastWake && onCastWake(" + JSONObject.quote(err == null ? "" : err) + ")");
+            }).start();
+        }
+
+        /** Cherche les Chromecast (port 8009) ; résultats via onCastFound(ip, nom) puis onCastScanDone(n). */
+        @JavascriptInterface
+        public void castScan() {
+            new Thread(() -> {
+                String me = findLocalIp();
+                if (me == null) { js("window.onCastScanDone && onCastScanDone(0)"); return; }
+                String base = me.substring(0, me.lastIndexOf('.') + 1);
+                ExecutorService pool = Executors.newFixedThreadPool(48);
+                final AtomicInteger found = new AtomicInteger();
+                for (int i = 1; i < 255; i++) {
+                    final String ip = base + i;
+                    if (ip.equals(me)) continue;
+                    pool.execute(() -> {
+                        if (!portOpen(ip, 8009, 450)) return;
+                        String name = "Chromecast";
+                        String info = httpGet("http://" + ip + ":8008/setup/eureka_info?params=name");
+                        try { if (info != null) name = new JSONObject(info).optString("name", name); } catch (Exception ignored) { }
+                        found.incrementAndGet();
+                        js("window.onCastFound && onCastFound(" + JSONObject.quote(ip) + "," + JSONObject.quote(name) + ")");
+                    });
+                }
+                pool.shutdown();
+                try { pool.awaitTermination(30, TimeUnit.SECONDS); } catch (InterruptedException ignored) { }
+                js("window.onCastScanDone && onCastScanDone(" + found.get() + ")");
+            }).start();
+        }
+
         @JavascriptInterface
         public boolean isOpen() { return socket != null && socket.isOpen(); }
 

@@ -10,6 +10,9 @@ import base64
 import json
 import os
 import socket
+import ssl
+import struct
+import time
 import subprocess
 import sys
 import threading
@@ -34,6 +37,101 @@ def storage_dir():
     d = os.path.join(root, "SamRemote221")
     os.makedirs(d, exist_ok=True)
     return d
+
+
+# ---------------- Chromecast : allumage de la TV via HDMI-CEC ----------------
+NS_CONN = "urn:x-cast:com.google.cast.tp.connection"
+NS_HEART = "urn:x-cast:com.google.cast.tp.heartbeat"
+NS_RECV = "urn:x-cast:com.google.cast.receiver"
+DEFAULT_RECEIVER = "CC1AD845"
+
+
+def _varint(v):
+    out = bytearray()
+    while v & ~0x7F:
+        out.append((v & 0x7F) | 0x80)
+        v >>= 7
+    out.append(v)
+    return bytes(out)
+
+
+def _cast_msg(dest, ns, payload):
+    def sfield(f, txt):
+        b = txt.encode("utf-8")
+        return _varint((f << 3) | 2) + _varint(len(b)) + b
+    body = (_varint(1 << 3) + _varint(0) + sfield(2, "sender-0") + sfield(3, dest) +
+            sfield(4, ns) + _varint(5 << 3) + _varint(0) + sfield(6, payload))
+    return struct.pack(">I", len(body)) + body
+
+
+def _cast_parse(b):
+    i, ns, payload = 0, "", ""
+    def rv():
+        nonlocal i
+        v, sh = 0, 0
+        while True:
+            c = b[i]; i += 1
+            v |= (c & 0x7F) << sh
+            if c < 0x80:
+                return v
+            sh += 7
+    while i < len(b):
+        key = rv(); f, wt = key >> 3, key & 7
+        if wt == 0:
+            rv()
+        elif wt == 2:
+            ln = rv(); v = b[i:i + ln].decode("utf-8", "replace"); i += ln
+            if f == 4: ns = v
+            elif f == 6: payload = v
+        else:
+            break
+    return ns, payload
+
+
+def cast_wake(ip, log=lambda s: None, stop_after=True):
+    """Lance brièvement le récepteur par défaut du Chromecast -> CEC One Touch Play. Renvoie '' ou un message d'erreur."""
+    try:
+        ctx = ssl.create_default_context()
+        ctx.check_hostname = False
+        ctx.verify_mode = ssl.CERT_NONE          # certificat auto-signé du Chromecast
+        raw = socket.create_connection((ip, 8009), timeout=4)
+        s = ctx.wrap_socket(raw, server_hostname=ip)
+        s.settimeout(1.5)
+        s.sendall(_cast_msg("receiver-0", NS_CONN, '{"type":"CONNECT"}'))
+        s.sendall(_cast_msg("receiver-0", NS_RECV, '{"type":"LAUNCH","appId":"%s","requestId":1}' % DEFAULT_RECEIVER))
+        log("Chromecast %s : demande de lancement envoyée" % ip)
+        buf, session, end = b"", None, time.time() + 8
+        while time.time() < end and session is None:
+            try:
+                chunk = s.recv(65536)
+                if not chunk:
+                    break
+                buf += chunk
+            except socket.timeout:
+                continue
+            while len(buf) >= 4:
+                n = struct.unpack(">I", buf[:4])[0]
+                if len(buf) < 4 + n:
+                    break
+                ns, payload = _cast_parse(buf[4:4 + n]); buf = buf[4 + n:]
+                if ns == NS_HEART and "PING" in payload:
+                    s.sendall(_cast_msg("receiver-0", NS_HEART, '{"type":"PONG"}'))
+                elif ns == NS_RECV and "LAUNCH_ERROR" in payload:
+                    s.close(); return "Chromecast : lancement refusé"
+                elif ns == NS_RECV and "RECEIVER_STATUS" in payload:
+                    for a in (json.loads(payload).get("status") or {}).get("applications") or []:
+                        if a.get("appId") == DEFAULT_RECEIVER:
+                            session = a.get("sessionId")
+        if not session:
+            s.close(); return "Chromecast : pas de confirmation (vérifiez qu'il est allumé)"
+        log("Chromecast : récepteur lancé, ordre CEC envoyé à la TV")
+        if stop_after:
+            time.sleep(4)
+            s.sendall(_cast_msg("receiver-0", NS_RECV, '{"type":"STOP","sessionId":"%s","requestId":2}' % session))
+        s.close()
+        return ""
+    except Exception as e:
+        return "Chromecast injoignable : %s" % e
 
 
 class Api:
@@ -209,6 +307,38 @@ class Api:
         threading.Thread(target=run, daemon=True).start()
 
     # ---------- divers ----------
+    def castWake(self, ip):
+        def run():
+            err = cast_wake(ip, log=lambda line: self._js("window.log&&log(%s)" % json.dumps(line)))
+            self._js("window.onCastWake&&onCastWake(%s)" % json.dumps(err))
+        threading.Thread(target=run, daemon=True).start()
+
+    def castScan(self):
+        def run():
+            found = []
+            mine = self._local_ips()
+            targets = []
+            for me in mine:
+                base = me.rsplit(".", 1)[0] + "."
+                targets += [base + str(i) for i in range(1, 255) if base + str(i) not in mine]
+
+            def check(ip):
+                if not self._port_open(ip, 8009, 0.5):
+                    return
+                name = "Chromecast"
+                try:
+                    with urllib.request.urlopen("http://%s:8008/setup/eureka_info?params=name" % ip, timeout=2) as r:
+                        name = json.loads(r.read().decode("utf-8", "replace")).get("name", name)
+                except Exception:
+                    pass
+                found.append(ip)
+                self._js("window.onCastFound&&onCastFound(%s,%s)" % (json.dumps(ip), json.dumps(name)))
+
+            with ThreadPoolExecutor(96) as ex:
+                list(ex.map(check, list(dict.fromkeys(targets))))
+            self._js("window.onCastScanDone&&onCastScanDone(%d)" % len(found))
+        threading.Thread(target=run, daemon=True).start()
+
     def ping(self):
         return "ok"
 
