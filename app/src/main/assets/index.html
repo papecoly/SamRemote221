@@ -274,7 +274,7 @@
   <button class="nk" data-k="KEY_FF" aria-label="Avance rapide"><svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor"><path d="M4 7v10l7-5zM13 7v10l7-5z"/></svg></button>
 </div>
 
-<footer>Conçu par <b>Pape COLY</b> · SamRemote 221 v1.6</footer>
+<footer>Conçu par <b>Pape COLY</b> · SamRemote 221 v1.7</footer>
 
 <script>
 const A = window.Android || null;          // pont natif
@@ -359,7 +359,7 @@ async function connect(ip){
   connected = false; authorised = false; duid = null;
   let mode = $('proto').value;
   if(mode === 'auto'){
-    if(ident && ident.ip === ip) mode = 'enc';
+    if(ident) mode = 'enc';                 // clé déjà connue : on la réutilise, même si l'IP a changé
     else {
       setStatus('Détection du protocole de la TV…', 'wait');
       const p = await probe(ip); showProbe(p);
@@ -368,7 +368,7 @@ async function connect(ip){
   }
   active = mode;
   if(mode === 'ws'){ setStatus('Connexion à ' + ip + '…', 'wait'); A && A.connect(ip, 'SamRemote 221'); return; }
-  if(!ident || ident.ip !== ip){ startPairing(ip); return; }
+  if(!ident){ startPairing(ip); return; }
   encConnect(ip);
 }
 
@@ -419,6 +419,15 @@ async function confirmPin(){
   }
 }
 
+/* --- Redécouverte automatique si l'IP de la TV a changé --- */
+let encFails = 0, autoFind = false;
+function rediscover(){
+  autoFind = true;
+  setStatus('TV introuvable à ' + store.get('ip') + ' — recherche sur le réseau…', 'wait');
+  log('Recherche automatique de la TV (IP changée ?)');
+  A && A.scan();
+}
+
 /* --- Canal chiffré (socket.io sur le port 8000) --- */
 async function encConnect(ip){
   try{ await loadCrypto(); }catch(e){ setStatus(e.message); return; }
@@ -426,7 +435,13 @@ async function encConnect(ip){
   setStatus('Connexion chiffrée à ' + ip + '…', 'wait');
   await http('GET', 'http://' + ip + ':8000/common/1.0.0/service/startService?appID=com.samsung.companion');
   const r = await http('GET', 'http://' + ip + ':8000/socket.io/1/?t=' + Date.now());
-  if(r.code !== 200){ setStatus('La TV ne répond pas sur le port 8000 (' + r.code + ')'); return; }
+  if(r.code !== 200){
+    connecting = false; encFails++;
+    if(encFails >= 2 && !autoFind){ rediscover(); return; }
+    setStatus('TV éteinte ou injoignable', '');
+    scheduleReconnect();
+    return;
+  }
   A.wsConnect(ip, 8000, '/socket.io/1/websocket/' + r.body.split(':')[0]);
 }
 function emit(name, payload){ return '5::/com.samsung.companion:' + JSON.stringify({name, args:[payload]}); }
@@ -452,13 +467,15 @@ function encMessage(d){
   try{
     const dec = JSON.parse(plain);
     if(dec.api === 'GetDUID'){
-      duid = dec.result; connected = true; authorised = true;
+      duid = dec.result; connected = true; authorised = true; encFails = 0;
+      const ipNow = store.get('ip');
+      if(ident.ip !== ipNow){ ident.ip = ipNow; store.set('ident', JSON.stringify(ident)); log('Clé réutilisée sur la nouvelle IP ' + ipNow); }
       setStatus('Connecté à ' + ident.ip, 'on');
       $('setup').classList.add('hide');
       onReady();
     }
   }catch(e){
-    setStatus('Clé refusée par la TV : refaites l’appairage (Réglages > Appairer)');
+    setStatus('La TV a refusé la clé enregistrée : Réglages > Appairer (une seule fois)');
   }
 }
 
@@ -798,6 +815,12 @@ $('btnScan').onclick = () => {
   A && A.scan();
 };
 window.onScanResult = (ip, info) => {
+  if(autoFind){
+    autoFind = false; encFails = 0;
+    log('TV retrouvée à ' + ip);
+    connect(ip);
+    return;
+  }
   let name = 'Appareil Samsung', model = '';
   try{
     const j = JSON.parse(info);
@@ -811,6 +834,12 @@ window.onScanResult = (ip, info) => {
   $('found').appendChild(b);
 };
 window.onScanDone = (n) => {
+  if(autoFind){
+    autoFind = false; encFails = 0;
+    setStatus('TV introuvable : est-elle allumée et sur le même Wi-Fi ?', '');
+    scheduleReconnect();
+    return;
+  }
   setStatus(n ? n + ' appareil(s) trouvé(s) — touchez pour connecter'
               : 'Aucune TV trouvée. Vérifiez le Wi-Fi ou saisissez l’IP (Menu TV > Réseau > État du réseau)');
 };
