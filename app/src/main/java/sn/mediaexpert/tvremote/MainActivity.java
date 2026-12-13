@@ -52,18 +52,30 @@ public class MainActivity extends Activity implements TvSocket.Listener, android
         volumeKeys = prefs.getBoolean("volumeKeys", true);
 
         Window w = getWindow();
-        w.setStatusBarColor(Color.parseColor("#0b0b0c"));
-        w.setNavigationBarColor(Color.parseColor("#0b0b0c"));
+        applyBars(prefs.getBoolean("dark", false));
         w.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
 
         web = new WebView(this);
-        web.setBackgroundColor(Color.parseColor("#0b0b0c"));
+        web.setBackgroundColor(Color.parseColor(prefs.getBoolean("dark", false) ? "#24272e" : "#e4e8ef"));
         WebSettings s = web.getSettings();
         s.setJavaScriptEnabled(true);
         s.setDomStorageEnabled(true);
         web.addJavascriptInterface(new Bridge(), "Android");
         web.loadUrl("file:///android_asset/index.html");
         setContentView(web);
+    }
+
+    /* ---------- Thème clair / nuit : barres système assorties ---------- */
+    private void applyBars(boolean dark) {
+        Window w = getWindow();
+        int c = Color.parseColor(dark ? "#24272e" : "#e4e8ef");
+        w.setStatusBarColor(c);
+        w.setNavigationBarColor(c);
+        int flags = w.getDecorView().getSystemUiVisibility();
+        int light = android.view.View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR;
+        if (android.os.Build.VERSION.SDK_INT >= 26) light |= 0x00000010; // SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR
+        w.getDecorView().setSystemUiVisibility(dark ? (flags & ~light) : (flags | light));
+        if (web != null) web.setBackgroundColor(c);
     }
 
     /* ---------- Touches volume du téléphone -> volume TV ---------- */
@@ -267,6 +279,12 @@ public class MainActivity extends Activity implements TvSocket.Listener, android
         @JavascriptInterface
         public void gyro(boolean on) {
             runOnUiThread(() -> { if (on) startGyro(); else stopGyro(); });
+        }
+
+        @JavascriptInterface
+        public void setTheme(final boolean dark) {
+            prefs.edit().putBoolean("dark", dark).apply();
+            runOnUiThread(() -> applyBars(dark));
         }
 
         @JavascriptInterface

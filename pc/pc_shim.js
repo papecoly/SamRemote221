@@ -33,6 +33,7 @@
     gyro: function () {},
     voice: function () { window.onVoiceError && onVoiceError('Commande vocale disponible uniquement sur téléphone'); },
     setVolumeKeys: function () {},
+    setTheme: function () {},
     getVolumeKeys: function () { return false; }
   };
 
