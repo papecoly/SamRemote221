@@ -295,7 +295,7 @@
   <button class="nk" data-k="KEY_FF" aria-label="Avance rapide"><svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor"><path d="M4 7v10l7-5zM13 7v10l7-5z"/></svg></button>
 </div>
 
-<footer>Conçu par <b>Pape COLY</b> · SamRemote 221 v1.9</footer>
+<footer>Conçu par <b>Pape COLY</b> · SamRemote 221 v1.10</footer>
 
 <script>
 const A = window.Android || null;          // pont natif
@@ -472,7 +472,23 @@ function encHello(){
   A.send('1::/com.samsung.companion');
   A.send(emit('registerPush', enc({eventType:'EMP', plugin:'SecondTV'})));
   A.send(emit('registerPush', enc({eventType:'EMP', plugin:'RemoteControl'})));
-  A.send(emit('callCommon', enc({method:'POST', body:{plugin:'NNavi', api:'GetDUID', version:'1.000'}})));
+  // Pas de réponse lisible : on redemande une fois, puis on conclut que la clé n'est plus reconnue
+  clearTimeout(duidTimer);
+  duidTimer = setTimeout(() => {
+    if(duid) return;
+    log('Pas de réponse déchiffrable — nouvelle demande');
+    duidTimer = setTimeout(() => { if(!duid) keyLost(); }, 6000);
+    try{ askDuid(); }catch(e){ log('Erreur de chiffrement : ' + e.message); }
+  }, 6000);
+  try{ askDuid(); }catch(e){ log('Erreur de chiffrement : ' + e.message); }
+}
+let duidTimer = null, undecoded = 0;
+function askDuid(){ A.send(emit('callCommon', enc({method:'POST', body:{plugin:'NNavi', api:'GetDUID', version:'1.000'}}))); }
+function keyLost(){
+  log('Clé non reconnue par la TV (' + undecoded + ' réponse(s) illisible(s)) — nouvel appairage');
+  setStatus('La TV ne reconnaît plus la clé : saisissez le PIN qui va s’afficher sur la TV', 'wait');
+  A.disconnect(); ident = null; store.set('ident', 'null');
+  startPairing(store.get('ip'));
 }
 function encMessage(d){
   if(d === '1::'){ encHello(); return; }
@@ -483,11 +499,18 @@ function encMessage(d){
   let a = ev.args; if(Array.isArray(a)) a = a[0]; if(typeof a !== 'string') a = JSON.stringify(a);
   let plain = null;
   try{ plain = window.SmartCrypto.decryptData(ident.aesKey, a); }catch(e){}
-  log('← ' + ev.name + ' ' + String(plain !== null ? plain : a).slice(0, 400));
+  let dec = null;
+  try{ dec = plain ? JSON.parse(plain) : null; }catch(e){}
+  if(!dec || typeof dec !== 'object'){
+    undecoded++;
+    log('← ' + ev.name + ' (illisible avec notre clé : réponse destinée à un autre appareil connecté, ou clé expirée)');
+    return;
+  }
+  log('← ' + ev.name + ' ' + String(plain).slice(0, 400));
   if(ev.name !== 'receiveCommon') return;
-  try{
-    const dec = JSON.parse(plain);
+  {
     if(dec.api === 'GetDUID'){
+      clearTimeout(duidTimer); undecoded = 0;
       duid = dec.result; connected = true; authorised = true; encFails = 0;
       const ipNow = store.get('ip');
       if(ident.ip !== ipNow){ ident.ip = ipNow; store.set('ident', JSON.stringify(ident)); log('Clé réutilisée sur la nouvelle IP ' + ipNow); }
@@ -495,8 +518,6 @@ function encMessage(d){
       $('setup').classList.add('hide');
       onReady();
     }
-  }catch(e){
-    setStatus('La TV a refusé la clé enregistrée : Réglages > Appairer (une seule fois)');
   }
 }
 
@@ -528,7 +549,7 @@ window.onWsMessage = (txt) => {
 };
 window.onWsClose = (reason) => {
   const was = isReady();
-  connected = false; authorised = false; duid = null; clearTimeout(initTimer); connecting = false;
+  connected = false; authorised = false; duid = null; clearTimeout(initTimer); clearTimeout(duidTimer); connecting = false;
   setStatus('Déconnecté : ' + reason);
   if(ident || was || active === 'ws') scheduleReconnect();
 };
