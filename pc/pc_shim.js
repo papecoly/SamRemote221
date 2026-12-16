@@ -2,6 +2,7 @@
 (function () {
   var ready = false, queue = [];
   window.__wsOpen = false;
+  window.__isPC = true;
   function call(name, args) {
     if (ready && window.pywebview && window.pywebview.api) return window.pywebview.api[name].apply(null, args);
     queue.push([name, args]);
@@ -29,6 +30,8 @@
     copy: function (t) { call('copy', [t]); },
     castWake: function (ip) { call('castWake', [ip]); },
     castScan: function () { call('castScan', []); },
+    installUpdate: function (u) { call('installUpdate', [u]); },
+    appVersion: function () { return ''; },
     isOpen: function () { return !!window.__wsOpen; },
     localIp: function () { return ''; },
     haptic: function () {},

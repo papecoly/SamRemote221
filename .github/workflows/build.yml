@@ -19,7 +19,20 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.7'
+      - name: Clé de signature permanente
+        env:
+          KS: ${{ secrets.KEYSTORE_B64 }}
+        run: |
+          if [ -n "$KS" ]; then
+            echo "$KS" | base64 -d > "$RUNNER_TEMP/samremote221.jks"
+            echo "KEYSTORE_FILE=$RUNNER_TEMP/samremote221.jks" >> "$GITHUB_ENV"
+            echo "Signature permanente activée"
+          else
+            echo "::warning::Pas de clé permanente : APK signé avec une clé temporaire"
+          fi
       - name: Compiler l'APK
+        env:
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
         run: gradle assembleRelease --no-daemon
       - uses: actions/upload-artifact@v4
         with:
@@ -28,8 +41,8 @@ jobs:
       - name: Publier l'APK en Release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v1.10.${{ github.run_number }}
-          name: SamRemote 221 v1.10.${{ github.run_number }}
+          tag_name: v1.11.${{ github.run_number }}
+          name: SamRemote 221 v1.11.${{ github.run_number }}
           files: app/build/outputs/apk/release/app-release.apk
 
   windows:
@@ -53,8 +66,8 @@ jobs:
       - name: Publier le .exe dans la Release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v1.10.${{ github.run_number }}
-          name: SamRemote 221 v1.10.${{ github.run_number }}
+          tag_name: v1.11.${{ github.run_number }}
+          name: SamRemote 221 v1.11.${{ github.run_number }}
           files: |
             dist/SamRemote221.exe
             dist/SamRemote221-PC.zip

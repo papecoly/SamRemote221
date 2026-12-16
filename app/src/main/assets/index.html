@@ -88,6 +88,14 @@
   body.dark .pad .okb{color:#e8c46a}
   body.dark #dot.wait{background:#e8b13a}
   html,body{transition:background .25s,color .25s}
+  #updBar{display:flex;align-items:center;gap:12px;border-radius:18px;padding:12px 14px;margin:-6px 0 20px;font-size:13px}
+  #updBar span{flex:1;line-height:1.4}
+  #updBar .nk{height:40px;padding:0 14px;border-radius:13px;font-size:13px;font-weight:700;color:var(--acc)}
+  #share{margin-bottom:24px}
+  .qrs{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+  .qrs figure{margin:0;text-align:center;font-size:12px;color:var(--dim)}
+  .qrs img{width:100%;background:#fff;border-radius:14px;padding:8px;box-sizing:border-box}
+  .qrs b{display:block;color:var(--txt);font-size:13px;margin-top:6px}
   .hide{display:none!important}
 </style>
 </head>
@@ -107,6 +115,17 @@
   </div>
 </header>
 <div id="status">Non connecté</div>
+<div id="updBar" class="inset hide"><span id="updTxt"></span><button class="nk" id="updGo">Mettre à jour</button><button class="nk" id="updLater" aria-label="Plus tard">✕</button></div>
+
+<section id="share" class="panel inset hide">
+  <div class="lbl">Installer SamRemote 221 sur un autre appareil</div>
+  <div class="qrs">
+    <figure><img src="qr_android.svg" alt="QR code Android"><b>Téléphone Android</b>Scanner avec l’appareil photo</figure>
+    <figure><img src="qr_pc.svg" alt="QR code PC"><b>PC Windows</b>Télécharge le ZIP</figure>
+  </div>
+  <div class="note">Ces liens donnent toujours la dernière version publiée. Chaque appareil fait son propre appairage avec le PIN de la TV.</div>
+  <div class="three" style="grid-template-columns:1fr"><button class="nk" id="shareClose">Fermer</button></div>
+</section>
 
 <section id="setup" class="panel inset hide">
   <div class="lbl">Adresse IP de la TV</div>
@@ -118,6 +137,9 @@
   <div class="two"><button class="nk" id="btnCastScan">Rechercher</button><button class="nk" id="btnCastTest">Tester l’allumage</button></div>
   <div id="castFound"></div>
   <div class="note">TV : Menu › Système › <b>Anynet+ (HDMI-CEC)</b> activé. Chromecast alimenté sur une prise murale (pas sur l’USB de la TV), HDMI-CEC activé dans Google Home.</div>
+  <div class="lbl">Application</div>
+  <div class="note" id="verTxt"></div>
+  <div class="two"><button class="nk" id="btnUpd">Mise à jour</button><button class="nk" id="btnShare">Partager (QR)</button></div>
   <div class="lbl">Thème</div>
   <select id="theme">
     <option value="auto">Automatique (suit le système)</option>
@@ -295,7 +317,7 @@
   <button class="nk" data-k="KEY_FF" aria-label="Avance rapide"><svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor"><path d="M4 7v10l7-5zM13 7v10l7-5z"/></svg></button>
 </div>
 
-<footer>Conçu par <b>Pape COLY</b> · SamRemote 221 v1.10</footer>
+<footer>Conçu par <b>Pape COLY</b> · SamRemote 221 v1.11</footer>
 
 <script>
 const A = window.Android || null;          // pont natif
@@ -941,6 +963,53 @@ $('btnTheme').onclick = () => {
 };
 if(mqDark && mqDark.addEventListener) mqDark.addEventListener('change', applyTheme);
 applyTheme();
+
+/* ---------- Mise à jour depuis l'application ---------- */
+const APP_VERSION = '1.11';
+const REPO_API = 'https://api.github.com/repos/papecoly/SamRemote221/releases/latest';
+let updAsset = null, updBusy = false;
+function verParts(v){ return String(v).replace(/^v/, '').split('.').slice(0, 2).map(n => parseInt(n, 10) || 0); }
+function isNewer(remote, local){
+  const a = verParts(remote), b = verParts(local);
+  return a[0] > b[0] || (a[0] === b[0] && a[1] > b[1]);
+}
+async function checkUpdate(manual){
+  if(manual) setStatus('Recherche d’une mise à jour…', 'wait');
+  const r = await http('GET', REPO_API);
+  store.set('updChk', String(Date.now()));
+  let rel; try{ rel = JSON.parse(r.body); }catch(e){ if(manual) setStatus('Impossible de joindre GitHub (' + r.code + ')', isReady() ? 'on' : ''); return; }
+  const tag = rel.tag_name || '', remote = verParts(tag).join('.');
+  const want = window.__isPC ? 'SamRemote221.exe' : 'app-release.apk';
+  const asset = (rel.assets || []).find(a => a.name === want);
+  if(!asset || !isNewer(tag, APP_VERSION)){
+    if(manual) setStatus('Vous avez la dernière version (' + APP_VERSION + ')', isReady() ? 'on' : '');
+    return;
+  }
+  if(!manual && store.get('updSkip') === remote) return;
+  updAsset = asset.browser_download_url;
+  $('updTxt').innerHTML = '<b>Version ' + remote + ' disponible</b><br>Vous avez la ' + APP_VERSION;
+  $('updBar').classList.remove('hide');
+  log('Mise à jour disponible : ' + tag);
+  if(manual) setStatus('Nouvelle version ' + remote + ' disponible', isReady() ? 'on' : '');
+}
+window.onUpdateProgress = (p) => { $('updTxt').innerHTML = '<b>Téléchargement… ' + p + ' %</b>'; };
+window.onUpdateDone = (err) => {
+  updBusy = false;
+  if(err){ $('updTxt').innerHTML = '<b>Mise à jour interrompue</b><br>' + err; $('updGo').textContent = 'Réessayer'; return; }
+  $('updTxt').innerHTML = window.__isPC ? '<b>Installation…</b><br>SamRemote 221 va redémarrer' : '<b>Prêt</b><br>Validez l’installation à l’écran';
+};
+$('updGo').onclick = () => {
+  if(!updAsset || updBusy) return;
+  if(!A || !A.installUpdate){ window.open(updAsset); return; }
+  updBusy = true; haptic(); $('updTxt').innerHTML = '<b>Téléchargement…</b>'; A.installUpdate(updAsset);
+};
+$('updLater').onclick = () => { $('updBar').classList.add('hide'); const t = $('updTxt').textContent.match(/Version ([0-9.]+)/); if(t) store.set('updSkip', t[1]); };
+$('btnUpd').onclick = () => { haptic(); store.set('updSkip', ''); checkUpdate(true); };
+$('btnShare').onclick = () => { haptic(); $('share').classList.remove('hide'); $('setup').classList.add('hide'); window.scrollTo(0, 0); };
+$('shareClose').onclick = () => $('share').classList.add('hide');
+$('verTxt').innerHTML = 'Version installée : <b>' + APP_VERSION + '</b>' + (window.__isPC ? ' · PC' : ' · Android');
+// vérification automatique, au plus toutes les 12 h
+setTimeout(() => { if(Date.now() - parseInt(store.get('updChk') || '0', 10) > 12 * 3600 * 1000) checkUpdate(false); }, 4000);
 
 /* ---------- Démarrage ---------- */
 const saved = store.get('ip');

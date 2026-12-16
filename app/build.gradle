@@ -10,8 +10,8 @@ android {
         applicationId 'sn.mediaexpert.tvremote'
         minSdk 24
         targetSdk 34
-        versionCode 11
-        versionName '1.10'
+        versionCode 12
+        versionName '1.11'
     }
 
     compileOptions {
@@ -19,10 +19,23 @@ android {
         targetCompatibility JavaVersion.VERSION_1_8
     }
 
+    // Clé de signature permanente (secrets GitHub) : indispensable pour installer les mises à jour par-dessus
+    def ks = System.getenv("KEYSTORE_FILE")
+    signingConfigs {
+        permanent {
+            if (ks) {
+                storeFile file(ks)
+                storePassword System.getenv("KEYSTORE_PASSWORD")
+                keyAlias "samremote221"
+                keyPassword System.getenv("KEYSTORE_PASSWORD")
+            }
+        }
+    }
+
     buildTypes {
         release {
             minifyEnabled false
-            signingConfig signingConfigs.debug
+            signingConfig ks ? signingConfigs.permanent : signingConfigs.debug
         }
     }
 }

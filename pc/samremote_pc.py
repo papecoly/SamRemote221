@@ -212,7 +212,8 @@ class Api:
             code, text = -1, ""
             try:
                 data = body.encode("utf-8") if body else None
-                req = urllib.request.Request(url, data=data, method=method)
+                req = urllib.request.Request(url, data=data, method=method,
+                                             headers={"User-Agent": "SamRemote221"})
                 if data:
                     req.add_header("Content-Type", "application/json" if body.startswith("{") else "text/plain")
                 with urllib.request.urlopen(req, timeout=8) as r:
@@ -337,6 +338,48 @@ class Api:
             with ThreadPoolExecutor(96) as ex:
                 list(ex.map(check, list(dict.fromkeys(targets))))
             self._js("window.onCastScanDone&&onCastScanDone(%d)" % len(found))
+        threading.Thread(target=run, daemon=True).start()
+
+    # ---------- mise à jour depuis l'application ----------
+    def installUpdate(self, url):
+        def run():
+            try:
+                if not getattr(sys, "frozen", False):
+                    raise RuntimeError("mise à jour automatique disponible uniquement dans SamRemote221.exe")
+                import tempfile
+                cur = sys.executable
+                new = os.path.join(tempfile.gettempdir(), "SamRemote221-new.exe")
+                req = urllib.request.Request(url, headers={"User-Agent": "SamRemote221"})
+                with urllib.request.urlopen(req, timeout=30) as r, open(new, "wb") as f:
+                    total = int(r.headers.get("Content-Length") or 0)
+                    done, last = 0, -1
+                    while True:
+                        chunk = r.read(262144)
+                        if not chunk:
+                            break
+                        f.write(chunk)
+                        done += len(chunk)
+                        if total:
+                            pct = done * 100 // total
+                            if pct != last:
+                                last = pct
+                                self._js("window.onUpdateProgress&&onUpdateProgress(%d)" % pct)
+                if os.path.getsize(new) < 1000000:
+                    raise RuntimeError("fichier téléchargé incomplet")
+                bat = os.path.join(tempfile.gettempdir(), "SamRemote221-update.bat")
+                with open(bat, "w", encoding="ascii", errors="replace") as b:
+                    b.write('@echo off\r\n'
+                            ':wait\r\n'
+                            'tasklist /FI "PID eq %d" | find "%d" >nul && (timeout /t 1 /nobreak >nul & goto wait)\r\n'
+                            'move /Y "%s" "%s" >nul\r\n'
+                            'start "" "%s"\r\n'
+                            'del "%%~f0"\r\n' % (os.getpid(), os.getpid(), new, cur, cur))
+                subprocess.Popen(["cmd", "/c", bat], creationflags=0x08000000 | 0x00000008)  # sans fenêtre, détaché
+                self._js("window.onUpdateDone&&onUpdateDone('')")
+                time.sleep(1.5)
+                os._exit(0)
+            except Exception as e:
+                self._js("window.onUpdateDone&&onUpdateDone(%s)" % json.dumps("Erreur : %s" % e))
         threading.Thread(target=run, daemon=True).start()
 
     def ping(self):

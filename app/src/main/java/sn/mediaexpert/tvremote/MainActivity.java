@@ -323,6 +323,59 @@ public class MainActivity extends Activity implements TvSocket.Listener, android
             }).start();
         }
 
+        /* ---------- Mise à jour depuis l'application ---------- */
+        @JavascriptInterface
+        public String appVersion() {
+            try { return getPackageManager().getPackageInfo(getPackageName(), 0).versionName; }
+            catch (Exception e) { return ""; }
+        }
+
+        /** Télécharge l'APK (DownloadManager) puis lance l'installeur Android. Progression : onUpdateProgress(%), fin : onUpdateDone(erreur|''). */
+        @JavascriptInterface
+        public void installUpdate(final String url) {
+            new Thread(() -> {
+                try {
+                    if (android.os.Build.VERSION.SDK_INT >= 26 && !getPackageManager().canRequestPackageInstalls()) {
+                        runOnUiThread(() -> startActivity(new Intent(android.provider.Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
+                                android.net.Uri.parse("package:" + getPackageName()))));
+                        js("window.onUpdateDone && onUpdateDone('Autorisez « Installer des applis inconnues » pour SamRemote 221, puis relancez la mise à jour')");
+                        return;
+                    }
+                    android.app.DownloadManager dm = (android.app.DownloadManager) getSystemService(DOWNLOAD_SERVICE);
+                    java.io.File old = new java.io.File(getExternalFilesDir(android.os.Environment.DIRECTORY_DOWNLOADS), "SamRemote221-update.apk");
+                    if (old.exists()) old.delete();
+                    android.app.DownloadManager.Request rq = new android.app.DownloadManager.Request(android.net.Uri.parse(url));
+                    rq.setTitle("SamRemote 221 — mise à jour");
+                    rq.setMimeType("application/vnd.android.package-archive");
+                    rq.setDestinationInExternalFilesDir(MainActivity.this, android.os.Environment.DIRECTORY_DOWNLOADS, "SamRemote221-update.apk");
+                    long id = dm.enqueue(rq);
+                    while (true) {
+                        Thread.sleep(500);
+                        android.database.Cursor c = dm.query(new android.app.DownloadManager.Query().setFilterById(id));
+                        if (c == null || !c.moveToFirst()) { if (c != null) c.close(); js("window.onUpdateDone && onUpdateDone('Téléchargement annulé')"); return; }
+                        int st = c.getInt(c.getColumnIndex(android.app.DownloadManager.COLUMN_STATUS));
+                        long done = c.getLong(c.getColumnIndex(android.app.DownloadManager.COLUMN_BYTES_DOWNLOADED_SO_FAR));
+                        long total = c.getLong(c.getColumnIndex(android.app.DownloadManager.COLUMN_TOTAL_SIZE_BYTES));
+                        c.close();
+                        if (total > 0) js("window.onUpdateProgress && onUpdateProgress(" + (int) (done * 100 / total) + ")");
+                        if (st == android.app.DownloadManager.STATUS_FAILED) { js("window.onUpdateDone && onUpdateDone('Échec du téléchargement')"); return; }
+                        if (st == android.app.DownloadManager.STATUS_SUCCESSFUL) break;
+                    }
+                    final android.net.Uri apk = dm.getUriForDownloadedFile(id);
+                    if (apk == null) { js("window.onUpdateDone && onUpdateDone('Fichier introuvable')"); return; }
+                    runOnUiThread(() -> {
+                        Intent i = new Intent(Intent.ACTION_VIEW);
+                        i.setDataAndType(apk, "application/vnd.android.package-archive");
+                        i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_ACTIVITY_NEW_TASK);
+                        startActivity(i);
+                    });
+                    js("window.onUpdateDone && onUpdateDone('')");
+                } catch (Exception e) {
+                    js("window.onUpdateDone && onUpdateDone(" + JSONObject.quote("Erreur : " + e.getMessage()) + ")");
+                }
+            }).start();
+        }
+
         @JavascriptInterface
         public boolean isOpen() { return socket != null && socket.isOpen(); }
 
