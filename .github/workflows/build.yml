@@ -22,9 +22,12 @@ jobs:
       - name: Clé de signature permanente
         env:
           KS: ${{ secrets.KEYSTORE_B64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
         run: |
           if [ -n "$KS" ]; then
-            echo "$KS" | base64 -d > "$RUNNER_TEMP/samremote221.jks"
+            printf '%s' "$KS" | tr -d ' \r\n\t"' | base64 -d > "$RUNNER_TEMP/samremote221.jks"
+            echo "Empreinte de la clé :"
+            keytool -list -v -keystore "$RUNNER_TEMP/samremote221.jks" -storepass "$KEYSTORE_PASSWORD" | grep -m1 "SHA256:"
             echo "KEYSTORE_FILE=$RUNNER_TEMP/samremote221.jks" >> "$GITHUB_ENV"
             echo "Signature permanente activée"
           else
